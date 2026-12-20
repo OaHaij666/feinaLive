@@ -1,0 +1,474 @@
+@media (min-width: 941px) and (max-height: 850px) {
+  .topbar {
+    height: 59px;
+  }
+  .banner {
+    padding-block: 15px 19px;
+  }
+  .banner #session {
+    display: none;
+  }
+  #join {
+    margin-top: 10px;
+  }
+  h1 {
+    font-size: 28px;
+  }
+  .panel {
+    padding: 14px 16px;
+  }
+  .toolbar {
+    margin-bottom: 10px;
+  }
+  .rail {
+    padding-block: 12px 4px;
+  }
+  .keys {
+    display: none;
+  }
+  .hint {
+    margin-top: 6px;
+  }
+  .stack {
+    gap: 14px;
+  }
+  .skyline {
+    height: 335px;
+  }
+  #empty img {
+    width: 109px;
+  }
+  #empty {
+    padding-block: 6px;
+  }
+  .events {
+    min-height: 275px;
+  }
+  .pilot {
+    height: 111%;
+    top: -10%;
+  }
+}
+@media (max-width: 1240px) {
+  .shell {
+    width: 95%;
+  }
+  nav {
+    gap: 3px;
+  }
+  nav button {
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+  .grid {
+    gap: 15px;
+  }
+  .stack {
+    gap: 15px;
+  }
+  .panel,
+  .panel.stack {
+    padding: 16px;
+  }
+  .rail {
+    gap: 8px;
+  }
+  #palette {
+    gap: 5px;
+  }
+  #palette button {
+    font-size: 12px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .resolution,
+  .keys {
+    display: none;
+  }
+  .links a i[data-icon='link'] {
+    display: none;
+  }
+  .dot {
+    margin-right: 4px;
+  }
+  .brand {
+    font-size: 23px;
+  }
+  .brand img {
+    width: 39px;
+  }
+}
+@media (max-width: 1080px) {
+  .links .dot.ok {
+    display: none;
+  }
+  .rail > strong {
+    display: none;
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1.9fr) minmax(322px, 1fr);
+  }
+  .equal {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .links a {
+    padding-inline: 9px;
+  }
+  .banner {
+    padding-block: 21px;
+  }
+  #join input {
+    width: 140px;
+  }
+  .pilot {
+    left: 63%;
+  }
+  .editorPanel {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .editorPanel .toolbar {
+    margin-bottom: auto;
+    padding-bottom: 14px;
+  }
+  .editorPanel .hint {
+    margin-top: auto;
+  }
+  .toolbar {
+    gap: 6px;
+  }
+  .events {
+    min-height: 300px;
+  }
+  #empty img {
+    width: 110px;
+  }
+}
+@media (max-width: 940px) {
+  .topbar {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-top: 11px;
+  }
+  .links .dot.ok {
+    display: flex;
+  }
+  nav {
+    width: 100%;
+    order: 3;
+    height: 47px;
+    justify-content: space-between;
+  }
+  nav button {
+    flex: 1;
+  }
+  .banner {
+    padding-block: 20px;
+  }
+  .banner.compact {
+    padding-block: 27px;
+  }
+  .banner p {
+    font-size: 13px;
+  }
+  .flight {
+    display: none;
+  }
+  .keyArt {
+    left: 42%;
+  }
+  .pilot {
+    left: 57%;
+    height: 113%;
+    top: -9%;
+  }
+  .grid:not(.equal) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .editorPanel .toolbar {
+    padding-bottom: 12px;
+  }
+  .editorPanel {
+    display: block;
+  }
+  .liveControls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .events {
+    min-height: 310px;
+  }
+  #feed {
+    flex: 1 1 145px;
+    max-height: 220px;
+  }
+  .skyline {
+    height: 400px;
+  }
+  #join {
+    margin-top: 13px;
+  }
+  #join button {
+    padding-inline: 14px;
+  }
+  .rail > strong {
+    display: block;
+  }
+}
+@media (max-width: 700px) {
+  .shell {
+    width: calc(100% - 26px);
+  }
+  .equal,
+  .liveControls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .brand {
+    font-size: 21px;
+    gap: 3px;
+  }
+  .brand img {
+    width: 36px;
+  }
+  .links {
+    gap: 6px;
+  }
+  .links a {
+    font-size: 12px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .links .dot.ok,
+  nav i[data-icon] {
+    display: none;
+  }
+  .dot:not(.ok) {
+    position: absolute;
+    left: 40%;
+    top: 48px;
+    background: white;
+    padding: 6px 10px;
+    border-radius: 9px;
+    z-index: 3;
+  }
+  nav {
+    height: 44px;
+  }
+  nav button {
+    font-size: 13px;
+    padding-inline: 2px;
+  }
+  .panel,
+  .panel.stack {
+    padding: 13px;
+    border-radius: 16px;
+  }
+  .banner,
+  .banner.compact {
+    padding: 18px 3px 15px;
+  }
+  .headline {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  h1 {
+    font-size: 24px;
+  }
+  h2 {
+    font-size: 15px;
+    gap: 6px;
+  }
+  h2 i[data-icon],
+  h2 i[data-icon] svg {
+    width: 18px;
+    height: 18px;
+  }
+  #session {
+    display: none;
+  }
+  #roomTitle {
+    max-width: 55%;
+    font-size: 11px;
+    padding: 3px 8px;
+  }
+  .banner p {
+    max-width: 55%;
+    min-height: 42px;
+    font-size: 12px;
+  }
+  .skyline {
+    height: 330px;
+    background-position: 66% 20%;
+  }
+  .keyArt {
+    left: 41%;
+    bottom: 54px;
+    mask-image: linear-gradient(black 90%, transparent);
+  }
+  .pilot,
+  .compact .pilot {
+    left: 58%;
+    height: 111px;
+    top: -12px;
+  }
+  .compact .pilot {
+    height: 122px;
+    top: -10px;
+  }
+  .compact .keyArt {
+    bottom: -12px;
+  }
+  #join {
+    width: 100%;
+    margin-top: 12px;
+    gap: 2px;
+    padding: 4px;
+  }
+  #join select,
+  #join input,
+  #join button {
+    font-size: 13px;
+    padding-left: 8px;
+  }
+  #join button {
+    padding-inline: 11px;
+  }
+  #join input {
+    flex: 1;
+    min-width: 52px;
+  }
+  #join select {
+    flex: none;
+    padding-right: 24px;
+    background-position: right 5px center;
+  }
+  .rule,
+  .rail > strong {
+    display: none;
+  }
+  .rail {
+    padding: 12px 0 9px;
+  }
+  .toolbar {
+    gap: 5px;
+  }
+  .toolbar select,
+  .toolbar button:not(.flat) {
+    font-size: 12px;
+    padding: 6px 7px;
+  }
+  .toolbar select {
+    padding-right: 21px;
+    background-position: right 6px center;
+  }
+  #scene {
+    font-size: 0;
+    padding: 6px;
+  }
+  #scene i,
+  #scene svg {
+    width: 17px;
+    height: 17px;
+  }
+  #undo {
+    font-size: 0;
+    padding: 3px;
+  }
+  #undo:before {
+    content: '↶';
+    font-size: 17px;
+  }
+  .toolbar:has(#undo:not([hidden])) h2 i[data-icon] {
+    display: none;
+  }
+  .hint {
+    font-size: 11px;
+  }
+  #palette {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+  #palette button {
+    padding: 6px 0;
+    gap: 3px;
+  }
+  #palette button:disabled:after {
+    display: none;
+  }
+  #palette i,
+  #palette svg {
+    width: 14px;
+    height: 14px;
+  }
+  .stack,
+  article,
+  .grid {
+    gap: 13px;
+  }
+  .events {
+    min-height: 310px;
+  }
+  .quick .toolbar {
+    gap: 6px;
+  }
+  #screens {
+    font-size: 11px;
+  }
+}
+@media (max-width: 390px) {
+  nav button {
+    font-size: 12px;
+  }
+  .brand {
+    font-size: 19px;
+  }
+  .links a {
+    padding: 6px;
+  }
+  .editorPanel {
+    padding-inline: 10px;
+  }
+  .toolbar {
+    gap: 4px;
+  }
+  .toolbar h2 {
+    font-size: 14px;
+  }
+  .toolbar select,
+  .toolbar button:not(.flat) {
+    font-size: 12px;
+  }
+  .toolbar h2 i[data-icon] {
+    display: none;
+  }
+  #scene {
+    font-size: 0;
+  }
+  .transport {
+    gap: 5px;
+  }
+  #palette button {
+    font-size: 11px;
+  }
+  #palette i {
+    display: none;
+  }
+  #join button {
+    padding-inline: 7px;
+  }
+  #join input {
+    padding-right: 3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  a,
+  .composer {
+    transition: none;
+  }
+}

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 80">
+ <defs>
+  <g id="feina" stroke="#255581" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round">
+   <path fill="#269bdc" d="M11 46Q7 24 26 15Q52 6 66 28L71 62L78 69L62 68L67 74Q44 68 31 73L18 68L6 73L10 64L2 67Q10 58 11 46Z"/>
+   <path fill="#fff1e6" d="M14 45Q16 23 40 23Q71 22 66 51Q65 69 40 69Q15 69 14 45Z"/>
+   <path fill="#56cdff" d="M44 25Q40 39 26 44L30 35L19 47L18 60Q4 43 17 25Q40 8 63 23Q75 38 62 59L61 43L47 31L50 40Q39 34 44 25Z"/>
+   <path fill="#fff" d="M23 23L4 30L12 32L5 39Q16 38 21 33M59 21L77 30L69 32L76 39Q64 38 58 32"/>
+   <path fill="#fff" d="M14 26Q12 18 28 13Q40 9 58 13Q68 16 66 25Q38 19 14 26Z"/>
+   <path fill="#204671" d="M32 23Q46 22 65 25L64 31Q41 27 32 23Z"/>
+   <path fill="none" d="M40 11Q38-1 48 4"/>
+   <circle cx="55" cy="12" r="8" fill="#fff"/><path d="M53 12h.3m4 0h.3"/><path stroke="#f6af3e" d="M55 14h1"/>
+   <g fill="#ffb5b4" stroke="none"><ellipse cx="22" cy="56" rx="5" ry="2.6"/><ellipse cx="58" cy="56" rx="5" ry="2.6"/></g>
+  </g>
+  <path id="eyes" d="M29 48v5M51 48v5" stroke-width="5"/>
+ </defs>
+ <g stroke="#244771" stroke-width="3" stroke-linecap="round" fill="none">
+  <g><use href="#feina"/><use href="#eyes"/><path d="M36 57q4 4 8 0" stroke-width="2"/></g>
+  <g transform="translate(80)"><use href="#feina"/><path d="M24 51q5-8 10 0m12 0q5-8 10 0"/><path fill="#ff98a9" stroke-width="2" d="M34 55h12q-5 15-12 0Z"/><path stroke="#ffb13c" d="M6 10l4 4M4 18l4 1"/></g>
+  <g transform="translate(160)"><use href="#feina"/><path d="M24 47l10 4-10 2m32-6-10 4 10 2"/><path d="M36 59l2-2 3 2 2-2 2 2" stroke-width="2"/><path stroke="#ff7592" stroke-width="2" d="M22 55l-2 4m6-4-2 4m30-4-2 4m6-4-2 4"/></g>
+  <g transform="translate(240)"><use href="#feina"/><path d="M24 48h9m13 0h9m-21 9h6"/><path fill="#fff1e6" stroke-width="2" d="M42 69q-2-9 4-13 4-2 3 5 6-1 1 9Z"/><path stroke="#398ad4" stroke-width="4" d="M69 5h.1m4 5h.1m3 5h.1"/></g>
+  <g transform="translate(320)"><use href="#feina"/><use href="#eyes"/><path d="M35 59q5-5 10 0M26 44l6-2m15-2 6 3" stroke-width="2"/><path stroke="#ee9840" stroke-width="3.6" d="M66 9q1-5 6-4 6 3 0 7l-1 3m0 6v.1"/></g>
+  <g transform="translate(400)"><use href="#feina"/><circle cx="29" cy="49" r="4"/><circle cx="51" cy="49" r="4"/><ellipse cx="40" cy="59" rx="3.4" ry="4" fill="#ffacac" stroke-width="2"/><path stroke="#ffb43d" stroke-width="4" d="M7 6l3 10m2 5v.1"/></g>
+ </g>
+</svg>

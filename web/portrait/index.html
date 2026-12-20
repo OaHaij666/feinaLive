@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>飞娜 · 独立数字人</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        display: grid;
+        place-items: end center;
+        margin: 0;
+        height: 100vh;
+        overflow: hidden;
+        background: transparent;
+      }
+      canvas {
+        width: min(100vw, 100vh);
+        height: auto;
+        transform-origin: bottom center;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas width="512" height="512" aria-label="飞娜透明画面"></canvas>
+    <script type="module" src="/index.js"></script>
+  </body>
+</html>

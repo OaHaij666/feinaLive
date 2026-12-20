@@ -1,1 +1,0 @@
-"""feinaLive desktop launcher."""

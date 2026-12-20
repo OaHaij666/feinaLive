@@ -1,0 +1,431 @@
+.stage {
+  --blue: #246bbe;
+  --soft: #c2e1ff;
+  --rim: #ffffffea;
+  --ink: #254475;
+  --paper: #f9fcfff2;
+  --light: #e7f2ff;
+  --gift: #bc487b;
+  --blush: #ffe9f3;
+  --accent: #478afd;
+  --shine: #7ccfff;
+  --shadow: #173b8840;
+  position: relative;
+  aspect-ratio: 16/9;
+  width: 100%;
+  container-type: inline-size;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--ink);
+  font:
+    1.75cqw/1.4 'Segoe UI',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    sans-serif;
+}
+.stage[data-theme='ice'] {
+  --ink: #f5faff;
+  --blue: #a7e1ff;
+  --paper: #132956da;
+  --soft: #b8deff47;
+  --rim: #acd8ffc7;
+  --light: #375683dd;
+  --gift: #ffc1dc;
+  --blush: #6b4368;
+  --accent: #31488f;
+  --shine: #498fbf;
+  --shadow: #07143b44;
+}
+.stage * {
+  box-sizing: border-box;
+}
+.stage [hidden] {
+  display: none !important;
+}
+.widget {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  background: var(--paper);
+  border: 0.16cqw solid var(--rim);
+  border-radius: 1.48cqw;
+  box-shadow:
+    0 0.4cqw 1.2cqw var(--shadow),
+    inset 0 0 0 0.08cqw var(--soft);
+  font-size: 1.74cqw;
+  line-height: 1.25;
+  user-select: none;
+  touch-action: none;
+  padding: 0 1.55cqw;
+  height: 6.4cqw;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.widget .badge {
+  display: flex;
+  align-items: center;
+  gap: 0.74cqw;
+  font-weight: 700;
+  color: var(--blue);
+  flex: none;
+}
+.badge svg {
+  width: 2.25cqw;
+  height: 2.25cqw;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.widget.frame {
+  width: 67.6cqw;
+  aspect-ratio: 16/9;
+  height: auto;
+  box-sizing: content-box;
+  padding: 0;
+  border: 0.18cqw solid #fffffff5;
+  border-radius: 1.5cqw;
+  background: transparent;
+  box-shadow:
+    inset 0 0 0 0.13cqw #78b6ffcc,
+    0 0 0 0.12cqw #86caffb0,
+    0 0.28cqw 1.25cqw #204a881a;
+}
+.board:not(.scenic) .editor .frame:before {
+  content: 'OBS 游戏画面预留区';
+  width: 100%;
+  text-align: center;
+  color: #5b7697;
+  font-size: 1.74cqw;
+  font-weight: 600;
+  letter-spacing: 0.12cqw;
+}
+.frame i {
+  position: absolute;
+  left: 0.56cqw;
+  top: 0.56cqw;
+  width: 2.9cqw;
+  height: 2.9cqw;
+  border: solid white;
+  border-width: 0.24cqw 0 0 0.24cqw;
+  border-radius: 0.85cqw 0 0 0;
+  filter: drop-shadow(0 0.1cqw 0.12cqw #417ac79c);
+  pointer-events: none;
+}
+.frame i:nth-child(2) {
+  left: auto;
+  right: 0.56cqw;
+  transform: rotate(90deg);
+}
+.frame i:nth-child(3) {
+  top: auto;
+  bottom: 0.56cqw;
+  transform: rotate(-90deg);
+}
+.frame i:nth-child(4) {
+  inset: auto 0.56cqw 0.56cqw auto;
+  transform: rotate(180deg);
+}
+.frame img {
+  position: absolute;
+  width: 5.5cqw;
+  pointer-events: none;
+  filter: drop-shadow(0 0.25cqw 0.35cqw #255dbb48);
+}
+.frame .pin {
+  top: -1.65cqw;
+  left: -1.6cqw;
+}
+.frame .bow {
+  bottom: -1.75cqw;
+  right: -1.25cqw;
+}
+.chat {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  width: 24.5cqw;
+  height: 38.385cqw;
+  padding: 0;
+  white-space: normal;
+  background:
+    radial-gradient(circle, var(--soft) 7.9%, transparent 9.8%) 0 0 / 1.2cqw
+      1.2cqw,
+    var(--paper);
+}
+.chat:before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 5cqw;
+  background: url('/shared/horizon.webp') center/cover;
+  mask-image: linear-gradient(transparent, black 70%);
+  border-radius: 0 0 1.36cqw 1.36cqw;
+  opacity: 0.78;
+  pointer-events: none;
+}
+.stage[data-theme='ice'] .chat:before {
+  opacity: 0.17;
+}
+.chat .badge {
+  position: relative;
+  justify-content: center;
+  color: #fff;
+  letter-spacing: 0.1cqw;
+  font-size: 1.78cqw;
+  background: linear-gradient(112deg, var(--accent), var(--shine));
+  padding: 1.13cqw 0;
+  border-radius: 1.36cqw 1.36cqw 0.35cqw 0.35cqw;
+  text-shadow: 0 0.11cqw 0.23cqw #2557b27a;
+}
+.chat .badge:before,
+.chat .badge:after {
+  content: '';
+  width: 2.75cqw;
+  height: 0.12cqw;
+  background: linear-gradient(90deg, transparent, #ffffffcc);
+  margin-right: 0.6cqw;
+}
+.chat .badge:after {
+  transform: rotate(180deg);
+  margin: 0 0 0 0.6cqw;
+}
+.chat .empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  position: absolute;
+  inset: 4cqw 0 0;
+  gap: 1.18cqw;
+  color: var(--blue);
+  font-size: 1.48cqw;
+  font-weight: 600;
+}
+.chat .empty svg {
+  width: 9.5cqw;
+}
+.chat .value {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  padding: 1cqw 1cqw 2.8cqw;
+  position: relative;
+  gap: 0.78cqw;
+  mask-image: linear-gradient(transparent, #000 5%);
+}
+.chat .entry {
+  flex-shrink: 0;
+  padding: 0.76cqw 0.95cqw;
+  border-radius: 1.12cqw 1.12cqw 1.12cqw 0.32cqw;
+  background: var(--light);
+  font-size: 1.64cqw;
+  line-height: 1.43;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.chat b {
+  display: block;
+  color: var(--blue);
+  font-size: 1.36cqw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat .event-gift {
+  background: var(--blush);
+}
+.chat .event-gift b {
+  color: var(--gift);
+}
+.chat .entry span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.widget.clock {
+  width: 20.5cqw;
+  justify-content: center;
+  font:
+    700 2.42cqw/1.2 'Segoe UI',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06cqw;
+  color: white;
+  background: linear-gradient(115deg, var(--shine), var(--accent) 85%);
+  text-shadow: 0 0.16cqw 0.32cqw #174a9c68;
+}
+.clock strong {
+  font-weight: 700;
+}
+.chat .event-gift b:before {
+  content: '';
+  display: inline-block;
+  width: 1.44cqw;
+  height: 1.44cqw;
+  vertical-align: -0.17cqw;
+  margin-right: 0.4cqw;
+  background: url('/shared/gift.svg') center/contain no-repeat;
+}
+.clock .badge {
+  color: white;
+}
+.widget.music {
+  width: 38cqw;
+  padding-left: 0.83cqw;
+  gap: 1.14cqw;
+}
+.music:after {
+  content: '';
+  position: absolute;
+  right: 1.8cqw;
+  width: 6.15cqw;
+  height: 2.6cqw;
+  background: url('/shared/wave.svg') center/contain no-repeat;
+}
+.music .badge {
+  background:
+    repeating-radial-gradient(
+      circle,
+      #ffffff29 0 0.08cqw,
+      transparent 0.11cqw 0.5cqw
+    ),
+    linear-gradient(135deg, var(--shine), var(--accent));
+  color: white;
+  padding: 1.12cqw;
+  box-shadow: 0 0 0 0.16cqw var(--soft);
+  border-radius: 50%;
+}
+.track {
+  min-width: 0;
+  padding-right: 6.8cqw;
+}
+.track small {
+  display: block;
+  font-size: 1.23cqw;
+  color: var(--blue);
+  font-weight: 600;
+  margin-bottom: 0.08cqw;
+}
+.track strong {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.widget.stats {
+  width: 30cqw;
+  justify-content: center;
+  gap: 0;
+  padding-inline: 0;
+}
+.stats .metric {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.72cqw;
+  font-size: 1.52cqw;
+  flex: 1;
+  color: var(--ink);
+  font-weight: 600;
+  min-width: 0;
+}
+.metric svg,
+.metric img {
+  width: 2.05cqw;
+  height: 2.05cqw;
+  flex: none;
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.metric + .metric {
+  border-left: 0.13cqw solid var(--soft);
+}
+.metric strong {
+  font-size: 1.94cqw;
+  color: var(--blue);
+  font-weight: 700;
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.metric + .metric strong {
+  color: var(--gift);
+}
+.widget.timer,
+.widget.dice {
+  padding-inline: 2cqw;
+  color: var(--blue);
+}
+.widget.timer {
+  font-size: 2.18cqw;
+}
+.widget.dice {
+  font-size: 4cqw;
+  font-family: 'Segoe UI Symbol', sans-serif;
+}
+.editor .widget {
+  cursor: grab;
+}
+.editor .widget:hover,
+.editor .widget:focus-within {
+  outline: 2px dashed #68acff;
+  outline-offset: 2px;
+  z-index: 4;
+}
+.widget button {
+  display: grid;
+  place-items: center;
+  border: 1px solid #9ad1ff;
+  line-height: 1;
+  color: #215998;
+  position: absolute;
+  right: -7px;
+  top: -7px;
+  background: white;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 15px;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  cursor: pointer;
+}
+.widget .resize {
+  top: auto;
+  bottom: -7px;
+  cursor: nwse-resize;
+}
+.widget:hover button,
+.widget:focus-within button {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (pointer: coarse) {
+  .editor .widget:not(:focus-within) button {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .widget button {
+    width: 24px;
+    height: 24px;
+    right: auto;
+    left: 0;
+    top: 0;
+    font-size: 16px;
+  }
+  .widget .resize {
+    right: 0;
+    left: auto;
+    bottom: 0;
+    top: auto;
+  }
+}

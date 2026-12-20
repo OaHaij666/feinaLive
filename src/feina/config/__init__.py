@@ -1,0 +1,87 @@
+"""Settings persistence. Module schemas are supplied by the composition root."""
+
+import json
+from hashlib import sha256
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
+
+
+def endpoint(value):
+    parsed = urlsplit(value)
+    if (
+        not parsed.hostname
+        or parsed.username is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.scheme not in ("http", "https")
+        or (parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"))
+    ):
+        raise ValueError("请使用 HTTPS 或本机地址，不要在 URL 中填写密钥")
+    return value.rstrip("/")
+
+
+class Route(Record):
+    provider: str = Field(min_length=1, max_length=48)
+    url: str = Field(default="", max_length=512)
+    model: str = Field(default="", max_length=128)
+    voice: str = Field(default="", max_length=128)
+
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, v):
+        return endpoint(v) if v else ""
+
+    def account(self, kind):
+        return sha256(f"{kind}|{self.provider}|{self.url}".encode()).hexdigest()
+
+
+class Store:
+    def __init__(self, path: Path, schemas):
+        self.path = path
+        path.parent.mkdir(exist_ok=True, parents=True)
+        self.schemas = schemas
+        source = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
+        self._items = {k: s.model_validate(source.get(k, {})) for k, s in schemas.items()}
+
+    def __getitem__(self, key):
+        return self._items[key]
+
+    def replace(self, key, data):
+        record = self.schemas[key].model_validate(data)
+        items = {**self._items, key: record}
+        temp = self.path.with_suffix(".tmp")
+        temp.write_text(
+            json.dumps(
+                {k: v.model_dump(mode="json") for k, v in items.items()},
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf8",
+        )
+        temp.replace(self.path)
+        self._items = items
+        return record
+
+
+class Vault:
+    def __init__(self, scope):
+        self.scope = "FeinaLive.v2." + sha256(str(scope).encode()).hexdigest()[:12]
+
+    def read(self, account):
+        import keyring
+
+        return keyring.get_password(self.scope, account) or ""
+
+    def write(self, account, value):
+        import keyring
+
+        if value:
+            keyring.set_password(self.scope, account, value)
+        elif self.read(account):
+            keyring.delete_password(self.scope, account)

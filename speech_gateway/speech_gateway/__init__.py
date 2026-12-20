@@ -1,1 +1,0 @@
-"""Feina Speech Gateway."""

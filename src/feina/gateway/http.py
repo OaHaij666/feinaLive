@@ -1,0 +1,121 @@
+from typing import Literal
+
+from fastapi import HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import Field
+
+from feina.avatar import Cue, Mood
+from feina.config import Record
+from feina.live import Message, Room
+from feina.voice import media_type
+
+
+class Speech(Record):
+    text: str = Field(min_length=1, max_length=800)
+    mood: Mood = "neutral"
+
+
+class Prompt(Record):
+    text: str = Field(min_length=1, max_length=5000)
+
+
+class Command(Record):
+    action: Literal["pause", "resume", "stop", "volume"]
+    volume: float = Field(default=0.85, ge=0, le=1)
+
+
+class Invocation(Record):
+    arguments: dict = Field(default_factory=dict)
+
+
+def outputs(app, s):
+    @app.get("/audio/{token}")
+    async def audio(token: str):
+        clip = s.audio.clip
+        if not clip or clip.id != token:
+            raise HTTPException(404)
+        return Response(clip.audio, media_type=clip.mime)
+
+    @app.get("/tracks/{key}")
+    async def track(key: str):
+        if key not in s.library.tracks:
+            raise HTTPException(404)
+        return FileResponse(s.library.root / key, media_type=s.library.tracks[key]["mime"])
+
+
+def controls(app, s):
+    @app.get("/api/state")
+    async def state():
+        return dict(
+            ports=s.ports,
+            session=s.room.active,
+            screens=len(s.screens.players),
+            playback=s.audio.state(),
+            avatar=s.stage.status(),
+            mcp=s.mcp.status,
+            tools=s.tools.describe(),
+            tracks=s.library.list(),
+        )
+
+    @app.get("/api/settings")
+    async def settings():
+        return await s.settings.describe()
+
+    @app.put("/api/settings/{key}")
+    async def update(key: str, body: dict):
+        return await s.settings.update(key, body)
+
+    @app.post("/api/room")
+    async def connect(body: Room):
+        return await s.switch(body)
+
+    @app.delete("/api/room/{sid}")
+    async def disconnect(sid: str):
+        await s.switch(expected=sid)
+        return {"stopped": True}
+
+    @app.post("/api/room/{sid}/events")
+    async def publish(sid: str, body: Message):
+        return {"accepted": s.inject(sid, body)}
+
+    @app.post("/api/generate")
+    async def generate(body: Prompt):
+        return {"text": await s.generate(body.text)}
+
+    @app.post("/api/preview")
+    async def preview(body: Speech):
+        data, mime = await s.speech.synthesize(body.text)
+        return Response(data, media_type=mime)
+
+    @app.post("/api/say")
+    async def say(body: Speech):
+        return {"id": await s.speak(body.text, body.mood)}
+
+    @app.post("/api/control")
+    async def control(body: Command):
+        s.command(body.action, body.volume)
+        return s.audio.state()
+
+    @app.post("/api/perform")
+    async def perform(body: Cue):
+        s.perf.play(body)
+        return body
+
+    @app.post("/api/invoke/{name}")
+    async def invoke(name: str, body: Invocation):
+        return {"result": await s.tools.invoke(name, body.arguments)}
+
+    @app.post("/api/tracks")
+    async def upload(file: UploadFile):
+        content = await file.read(32 * 1024 * 1024 + 1)
+        if len(content) > 32 * 1024 * 1024:
+            raise ValueError("素材超过 32 MB")
+        s.library.add(file.filename or "素材", content, media_type(content))
+        s.screens.cast("tracks", s.library.list())
+        return s.library.list()
+
+    @app.delete("/api/tracks/{key}")
+    async def remove(key: str):
+        s.library.delete(key)
+        s.screens.cast("tracks", s.library.list())
+        return s.library.list()

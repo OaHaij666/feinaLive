@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/shared/wing.svg" />
+    <title>FeinaLive · 直播叠加层</title>
+    <link rel="stylesheet" href="/shared/stage.css" />
+    <style>
+      body {
+        margin: 0;
+        display: grid;
+        place-items: center;
+        height: 100vh;
+        overflow: hidden;
+        background: transparent;
+      }
+      main {
+        position: relative;
+        width: min(100vw, 177.77778vh);
+        container-type: inline-size;
+      }
+      #caption {
+        position: absolute;
+        bottom: 18%;
+        left: 37%;
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: 63%;
+        background: #123468e6;
+        border: 0.15cqw solid #bce6ff;
+        box-shadow: 0 0.25cqw 0.5cqw #1149a74a;
+        color: white;
+        border-radius: 1.6cqw;
+        padding: 0.72cqw 1.65cqw;
+        font:
+          600 2.15cqw/1.4 'Microsoft YaHei',
+          sans-serif;
+        overflow-wrap: anywhere;
+        max-height: 16cqw;
+        overflow: hidden;
+        text-align: center;
+      }
+      #caption:empty {
+        display: none;
+      }
+      button {
+        position: absolute;
+        top: 5%;
+        left: 5%;
+        border: 0;
+        border-radius: 9px;
+        padding: 12px;
+        font-size: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="stage" id="stage"></div>
+      <div id="caption"></div>
+      <button id="unlock" hidden>点击启用声音</button>
+    </main>
+    <script type="module" src="/index.js"></script>
+  </body>
+</html>

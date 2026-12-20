@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="/shared/wing.svg" />
+    <title>FeinaLive · 直播工作台</title>
+    <link rel="stylesheet" href="/base.css" />
+    <link rel="stylesheet" href="/shell.css" />
+    <link rel="stylesheet" href="/desk.css" />
+    <link rel="stylesheet" href="/responsive.css" />
+    <link rel="stylesheet" href="/shared/stage.css" />
+    <script type="module" src="/desk.js"></script>
+  </head>
+  <body>
+    <div class="skyline" aria-hidden="true"></div>
+    <header>
+      <div class="shell topbar">
+        <div class="brand">
+          <img src="/shared/wing.svg" alt="" /><span>Feina<em>Live</em></span>
+        </div>
+        <nav aria-label="工作区">
+          <button data-page="studio" aria-pressed="true">
+            <i data-icon="screen"></i>直播工作台
+          </button>
+          <button data-page="sound"><i data-icon="mic"></i>语音与形象</button>
+          <button data-page="tools"><i data-icon="box"></i>工具与曲库</button>
+          <button data-page="settings">
+            <i data-icon="sliders"></i>服务与角色
+          </button>
+        </nav>
+        <div class="line links">
+          <span class="dot" id="online" role="status">正在连接</span>
+          <a id="screen" target="_blank" rel="noopener"
+            ><i data-icon="window"></i>直播页<i data-icon="link"></i
+          ></a>
+          <a id="portrait" target="_blank" rel="noopener"
+            ><i data-icon="face"></i>数字人<i data-icon="link"></i
+          ></a>
+        </div>
+      </div>
+    </header>
+    <main class="shell">
+      <div class="banner">
+        <div class="keyArt" aria-hidden="true">
+          <img class="pilot" src="/feina.webp" alt="" /><img
+            class="flight"
+            src="/flight.svg"
+            alt=""
+          />
+        </div>
+        <div class="headline">
+          <h1 id="title">直播工作台</h1>
+          <span id="roomTitle">尚未连接直播间</span>
+        </div>
+        <p id="session">选择直播平台或使用本地模拟房间</p>
+        <p id="intro" hidden></p>
+        <form id="join" class="line">
+          <select id="platform" aria-label="平台">
+            <option value="simulated">模拟房间</option>
+            <option value="bilibili">哔哩哔哩</option>
+            <option value="douyin">抖音中继</option></select
+          ><input
+            id="room"
+            value="排练室 01"
+            aria-label="房间号"
+            required
+            maxlength="80"
+          /><button class="main" id="joinButton">连接房间</button
+          ><button type="button" id="leave" hidden>断开</button>
+        </form>
+      </div>
+      <article id="studio">
+        <div class="grid">
+          <section class="panel editorPanel">
+            <div class="toolbar">
+              <h2><i data-icon="layers"></i>直播叠加层</h2>
+              <span class="resolution" title="推荐 OBS 浏览器源尺寸">16∶9</span
+              ><span class="grow"></span
+              ><button
+                id="scene"
+                aria-label="试景背景"
+                aria-pressed="true"
+                title="仅切换管理台背景，直播页始终透明"
+              >
+                <i data-icon="image"></i>试景</button
+              ><span class="rule"></span
+              ><select id="theme" aria-label="组件预设">
+                <option value="sky">晴空蓝白</option>
+                <option value="ice">深海玻璃</option></select
+              ><button
+                id="undo"
+                title="撤销修改"
+                aria-label="撤销修改"
+                class="flat"
+                hidden
+              >
+                撤销修改</button
+              ><button id="save" class="light" disabled>保存布局</button>
+            </div>
+            <div class="board scenic">
+              <div id="stage" class="stage editor"></div>
+            </div>
+            <div class="rail">
+              <strong>组件</strong>
+              <div id="palette"></div>
+            </div>
+            <p class="hint">
+              <i data-icon="info"></i
+              ><span id="sceneHint">试景背景仅在这里显示，OBS 中保持透明。</span
+              ><span class="keys">拖动调整位置　方向键微调　右下角缩放</span>
+            </p>
+          </section>
+          <div class="stack liveControls">
+            <section class="panel events">
+              <div class="toolbar">
+                <h2><i data-icon="chat"></i>现场互动</h2>
+                <span id="count" class="tag">0</span><span class="grow"></span
+                ><button class="flat" id="clear">
+                  <i data-icon="trash"></i>清空
+                </button>
+              </div>
+              <div id="feed"></div>
+              <div id="empty">
+                <img src="/mail.svg" alt="" /><b>还没有互动</b>
+                <p id="emptyHint">连接模拟房间，试着发送一条弹幕</p>
+              </div>
+              <form id="send" class="composer">
+                <div class="line sender">
+                  <select aria-label="事件类型" id="kind">
+                    <option value="chat">弹幕</option>
+                    <option value="gift">礼物</option>
+                    <option value="follow">关注</option>
+                    <option value="join">进场</option>
+                  </select>
+                  <i data-icon="user"></i
+                  ><input
+                    id="user"
+                    required
+                    aria-label="观众昵称"
+                    maxlength="64"
+                    value="夏日汽水"
+                  />
+                </div>
+                <div class="line message">
+                  <input
+                    id="message"
+                    maxlength="500"
+                    required
+                    aria-label="互动内容"
+                    placeholder="输入模拟弹幕…"
+                  /><button class="main" id="emit" disabled>
+                    <i data-icon="send"></i>发送
+                  </button>
+                </div>
+              </form>
+            </section>
+            <section class="panel quick">
+              <div class="toolbar">
+                <h2><i data-icon="mic"></i>即时播报</h2>
+                <span class="tag" id="phase">空闲</span
+                ><span class="grow"></span><span id="screens"></span>
+              </div>
+              <form id="speak">
+                <div class="composer scriptBox">
+                  <textarea
+                    id="script"
+                    rows="2"
+                    maxlength="800"
+                    required
+                    aria-label="播报文本"
+                    placeholder="输入要播报的内容…"
+                  >
+晚上好，我是飞娜。欢迎来到今天的直播间！</textarea>
+                  <div class="line">
+                    <i data-icon="face"></i
+                    ><select id="mood" aria-label="播报表情"></select
+                    ><span class="grow"></span><span id="length"></span>
+                  </div>
+                </div>
+                <div class="line transport">
+                  <button id="preview" type="button">
+                    <i data-icon="phones"></i>试听
+                  </button>
+                  <button class="main" id="say">
+                    <i data-icon="send"></i>送播
+                  </button>
+                  <button type="button" id="pause" disabled>暂停</button>
+                  <button id="stop" type="button">
+                    <i data-icon="stop"></i>停止
+                  </button>
+                </div>
+              </form>
+              <audio id="sample" controls hidden></audio>
+            </section>
+          </div>
+        </div>
+      </article>
+      <article id="sound" hidden>
+        <div class="grid equal">
+          <section class="panel stack">
+            <h2><i data-icon="face"></i>数字人预览</h2>
+            <div class="avatarPreview">
+              <iframe id="monitor" title="独立数字人预览"></iframe>
+            </div>
+            <p id="device"></p>
+            <form id="appearance" class="stack">
+              <label
+                >渲染方案<select id="driver">
+                  <option value="tha">THA3 · 本地推理</option>
+                  <option value="puppet">轻量立绘</option>
+                </select></label
+              ><label>常驻表情<select id="rest"></select></label
+              ><label
+                >画面缩放<input
+                  type="range"
+                  id="scale"
+                  min="0.5"
+                  max="1.7"
+                  step="0.05" /></label
+              ><label class="line"
+                ><input type="checkbox" id="blink" />自动眨眼</label
+              ><button class="main">应用到数字人</button>
+            </form>
+          </section>
+          <div class="stack">
+            <section class="panel stack">
+              <h2><i data-icon="star"></i>即时表演</h2>
+              <h3>表情</h3>
+              <div class="line wrap" id="emotions"></div>
+              <h3>动作</h3>
+              <div class="line wrap" id="gestures"></div>
+              <label
+                >强度<input
+                  id="intensity"
+                  type="range"
+                  min="0.1"
+                  max="1"
+                  step="0.1"
+                  value="0.9" /></label
+              ><label
+                >持续秒数<input
+                  type="number"
+                  id="duration"
+                  min="0.4"
+                  max="20"
+                  step="0.1"
+                  value="3"
+              /></label>
+              <div class="line">
+                <button id="perform" class="main">播放表演</button
+                ><button id="reset">复位</button>
+              </div>
+            </section>
+            <section class="panel stack">
+              <h2><i data-icon="phones"></i>音频与输出</h2>
+              <label
+                >送播音量<input
+                  type="range"
+                  id="volume"
+                  min="0"
+                  max="1"
+                  step="0.01"
+              /></label>
+              <p>
+                在 OBS 中分别添加两个浏览器源。请先在 OBS
+                加载直播页，确保声音由它播放。
+              </p>
+              <div class="outputLink">
+                <label for="overlayURL">直播页 · 1920 × 1080</label>
+                <div class="line">
+                  <input readonly id="overlayURL" /><button
+                    type="button"
+                    data-copy="overlayURL"
+                    aria-label="复制直播页地址"
+                  >
+                    <i data-icon="copy"></i>复制
+                  </button>
+                </div>
+              </div>
+              <div class="outputLink">
+                <label for="avatarURL">数字人 · 512 × 512</label>
+                <div class="line">
+                  <input readonly id="avatarURL" /><button
+                    type="button"
+                    data-copy="avatarURL"
+                    aria-label="复制数字人地址"
+                  >
+                    <i data-icon="copy"></i>复制
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </article>
+      <article id="tools" hidden>
+        <div class="grid equal">
+          <div class="stack">
+            <section class="panel stack">
+              <h2><i data-icon="box"></i>工具调用</h2>
+              <select id="tool" aria-label="工具"></select>
+              <p id="toolDesc"></p>
+              <label
+                >输入参数 · JSON<textarea id="args" rows="4"></textarea></label
+              ><button id="call" class="main">执行工具</button>
+              <pre id="result"></pre>
+            </section>
+            <section class="panel stack">
+              <h2><i data-icon="link"></i>MCP 服务</h2>
+              <p>
+                Streamable
+                HTTP，每行填写一个名称和地址，用空格分隔。只连接信任的服务。
+              </p>
+              <textarea
+                id="mcp"
+                rows="3"
+                placeholder="game http://127.0.0.1:8000/mcp"
+              ></textarea
+              ><button id="applyMcp">保存并连接</button>
+              <pre id="servers"></pre>
+            </section>
+          </div>
+          <section class="panel stack">
+            <h2><i data-icon="music"></i>本地曲库</h2>
+            <p>
+              添加有权使用的 MP3 或 WAV，每首不超过 32
+              MB。点歌组件加载后，观众可发送「点歌
+              曲名」，也可以在这里直接点播。
+            </p>
+            <form class="line wrap" id="upload">
+              <input
+                type="file"
+                id="file"
+                required
+                accept="audio/mpeg,audio/wav"
+              /><button class="main">添加曲目</button>
+            </form>
+            <div id="tracks"></div>
+            <div class="album">
+              <img
+                src="/shared/postbird.svg"
+                alt=""
+              />添加第一首歌后，就能在这里点播了
+            </div>
+          </section>
+        </div>
+      </article>
+      <article id="settings" hidden>
+        <div class="grid equal">
+          <div class="stack">
+            <section class="panel stack">
+              <h2><i data-icon="face"></i>主播角色</h2>
+              <label>名称<input id="name" maxlength="32" /></label
+              ><label
+                >角色提示词<textarea
+                  id="prompt"
+                  maxlength="6000"
+                  rows="4"
+                ></textarea></label
+              ><button id="profile">保存角色</button>
+            </section>
+            <section class="panel stack">
+              <h2><i data-icon="chat"></i>生成测试</h2>
+              <p>仅向已保存的模型发送文本和角色提示词，生成后可手动送播。</p>
+              <textarea
+                id="question"
+                rows="3"
+                placeholder="向主播打个招呼"
+              ></textarea
+              ><button id="generate" class="main">生成回复</button>
+              <pre id="answer"></pre>
+              <button id="transfer" hidden>带入即时播报</button>
+            </section>
+          </div>
+          <div class="stack" id="routes"></div>
+        </div>
+      </article>
+    </main>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

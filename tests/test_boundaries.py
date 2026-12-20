@@ -1,0 +1,46 @@
+import ast
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1] / "src/feina"
+
+
+class Boundaries(unittest.TestCase):
+    def test_dependency_direction(self):
+        features = {"live", "tools", "text", "voice", "avatar", "playout"}
+        allowed = {k: {"config"} for k in features}
+        allowed.update(
+            config=set(),
+            studio=features | {"config"},
+            gateway=features | {"config", "studio"},
+            hosting=features | {"config", "studio", "gateway"},
+        )
+        for path in ROOT.glob("*/**/*.py"):
+            domain = path.relative_to(ROOT).parts[0]
+            tree = ast.parse(path.read_text(encoding="utf8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    names = [n.name for n in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    self.assertLessEqual(node.level, 1, path)
+                    if node.level:
+                        continue
+                    names = (
+                        [node.module]
+                        if node.module != "feina"
+                        else ["feina." + a.name for a in node.names]
+                    )
+                else:
+                    continue
+                for name in names:
+                    if domain in features:
+                        self.assertNotIn(
+                            name.split(".")[0], {"fastapi", "uvicorn", "langgraph"}, path
+                        )
+                    if name.startswith("feina."):
+                        self.assertIn(name.split(".")[1], allowed[domain] | {domain}, path)
+
+    def test_output_apps_are_separate(self):
+        for role in ("overlay", "portrait", "shared"):
+            for js in (ROOT.parents[1] / "web" / role).glob("*.js"):
+                self.assertNotIn("/api/", js.read_text(encoding="utf8"))

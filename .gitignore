@@ -1,75 +1,9 @@
-# 忽略的目录
-oss-referances/
-cankao/
-.claude/
-.cursor/
-
-# EasyVtuber 模型文件 (大文件不上传)
-backend/EasyVtuber/data/models/
-*.onnx
-*.pth
-*.pt
-*.bin
-*.safetensors
-*.engine
-*.plan
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
+.venv/
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+*.egg-info/
 .pytest_cache/
 .ruff_cache/
-.mypy_cache/
-.venv/
-venv/
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Logs
-*.log
-launcher/logs/
-npm-debug.log*
-*.pid
-
-# Dependencies
+var/
 node_modules/
-
-# Build outputs
-dist/
-build/
-coverage/
-playwright-report/
-test-results/
-fronted/test-results/
-
-# Environment
 .env
-.env.local
-.env.*.local
-backend/tests/.env
-
-# Config with secrets
-backend/config.yaml
-speech_gateway/config.yaml
-
-# Runtime data
-backend/data/
-backend/*.db
-backend/*.db-wal
-backend/*.db-shm
-backend/avatar_engine/data/models/
-
-# Local archives / downloaded bundles
-*.zip
-
-# Understand Anything scratch output
-.ua/.trash-*/
-.ua/tmp/
-.ua/dashboard*.log

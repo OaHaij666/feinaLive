@@ -1,5 +1,6 @@
 import { $, el } from '/shared/net.js'
 import { api, put, choice, fill, notice, action } from './common.js'
+import { setupRehearsal } from './rehearsal.js'
 export const moods = {
   neutral: '自然',
   happy: '开心',
@@ -61,7 +62,7 @@ function routeForm(kind, saved, options, voices) {
       o.protocol === 'none'
         ? '未启用时仍可手动输入文本送播。'
         : o.url
-          ? `协议 ${o.protocol} · 保存后，调用会向该服务发送内容。`
+          ? `协议 ${o.protocol} · ${o.capabilities.length ? o.capabilities.join('、') + '，以实际模型支持为准。' : ''}调用时会向该服务发送内容。`
           : o.capabilities.join(' · ') || '仅用于校准声音和口型'
   }
   provider.onchange = load
@@ -90,11 +91,7 @@ export function setup(config, go) {
     await put('profile', { name: $('name').value, prompt: $('prompt').value })
     notice('角色已保存')
   })
-  $('generate').onclick = action(async () => {
-    const { text } = await api('generate', { text: $('question').value })
-    $('answer').textContent = text
-    $('transfer').hidden = false
-  })
+  setupRehearsal()
   $('transfer').onclick = () => {
     if ($('answer').textContent.length > 800)
       return notice('回复超过单次送播的 800 字上限，请分段使用', true)

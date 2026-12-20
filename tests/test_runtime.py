@@ -183,6 +183,9 @@ class Applications(unittest.IsolatedAsyncioTestCase):
         gate = asyncio.Event()
 
         class Pending:
+            def bind(self):
+                return self.synthesize
+
             async def synthesize(self, text):
                 await gate.wait()
                 return b"data", "audio/wav"
@@ -244,3 +247,55 @@ class Applications(unittest.IsolatedAsyncioTestCase):
             response = await self.control.put("/api/settings/layout", json={"items": items})
             self.assertEqual(response.status_code, 200)
             self.assertEqual(len(self.s.public(False)["layout"]["items"]), len(items))
+
+    async def test_waiting_lines_are_private_and_scoped_to_room_and_player(self):
+        s = self.s
+        self.assertEqual(
+            (await self.control.post("/api/queue", json={"text": "offline"})).status_code, 422
+        )
+        with s.screens.attach(False, s.public, s.release) as player:
+            with s.screens.attach(True, s.public, s.release) as desk:
+                for _ in range(2):
+                    s.audio.start("active", b"x", "audio/wav", "neutral")
+                    queued = await self.control.post("/api/queue", json={"text": "waiting"})
+                    self.assertEqual(queued.status_code, 202)
+                    self.assertNotIn("waiting", str(s.public(False)))
+                    packets = []
+                    while not player.queue.empty():
+                        packets.append(player.queue.get_nowait())
+                    self.assertNotIn("waiting", str(packets))
+                    messages = []
+                    while not desk.queue.empty():
+                        messages.append(desk.queue.get_nowait())
+                    self.assertIn("waiting", str(messages))
+                    if _ == 0:
+                        await s.switch(Room(room="new"))
+                        self.assertFalse(s.broadcast.pending)
+                        self.assertIsNone(s.audio.clip)
+        self.assertFalse(s.broadcast.pending)
+        self.assertIsNone(s.audio.clip)
+
+    async def test_rehearsal_is_stateless_and_does_not_run_tools(self):
+        from unittest.mock import AsyncMock
+
+        from feina.text import Proposal, Reply
+
+        model = AsyncMock()
+        model.complete.return_value = Reply("", (Proposal("a", "system.time", {}),))
+        self.s.model = model
+        self.s.tools.invoke = AsyncMock()
+        body = {
+            "text": "时间",
+            "history": [{"role": "user", "text": "之前"}],
+            "tools": ["system.time"],
+        }
+        response = await self.control.post("/api/generate", json=body)
+        self.assertEqual(response.json()["calls"][0]["name"], "system.time")
+        self.assertEqual(len(model.complete.call_args.args[0].messages), 2)
+        self.s.tools.invoke.assert_not_awaited()
+        body["tools"] = ["offline.tool"]
+        self.assertEqual((await self.control.post("/api/generate", json=body)).status_code, 422)
+        model.complete.return_value = Reply("新的一轮")
+        response = await self.control.post("/api/generate", json={"text": "你好"})
+        self.assertEqual(response.json(), {"text": "新的一轮"})
+        self.assertEqual(len(model.complete.call_args.args[0].messages), 1)

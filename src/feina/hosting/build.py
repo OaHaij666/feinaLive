@@ -80,6 +80,7 @@ async def build(root, data, ports):
         try:
             yield studio
         finally:
+            await studio.broadcast.close()
             for worker in workers:
                 worker.cancel()
             await asyncio.gather(*workers, return_exceptions=True)

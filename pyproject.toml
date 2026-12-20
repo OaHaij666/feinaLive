@@ -3,7 +3,7 @@ name = "feinalive-studio"
 version = "2.0.0.dev1"
 requires-python = ">=3.12,<3.13"
 dependencies = [
- "fastapi>=0.115,<1", "uvicorn>=0.34,<1", "websockets>=14,<17", "httpx>=0.28,<1",
+ "fastapi>=0.115,<1", "uvicorn>=0.34,<1", "websockets>=14,<17", "httpx>=0.28,<1", "httpx-sse>=0.4,<0.5",
  "keyring>=25,<27", "pydantic>=2.10,<3", "jsonschema>=4.23,<5", "mcp>=1.20,<2",
  "bilibili-api-python>=17,<19", "aiohttp>=3.12,<4", "pywin32>=306;sys_platform=='win32'",
  "python-multipart>=0.0.20", "pillow>=10"

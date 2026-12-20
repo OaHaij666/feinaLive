@@ -82,6 +82,20 @@ class Providers(unittest.IsolatedAsyncioTestCase):
                                 await instance.synthesize("A & B"), (data, "audio/wav")
                             )
 
+    async def test_queued_voice_does_not_follow_later_provider_changes(self):
+        from unittest.mock import Mock
+
+        route = voice.VoiceRoute(provider="tone")
+        catalog = Mock()
+        catalog.resolve.return_value = (voice.tone, "")
+        speech = voice.Speech(None, lambda: route, catalog)
+        queued = speech.bind()
+        route = voice.VoiceRoute(provider="custom")
+        await queued("first")
+        self.assertEqual(catalog.resolve.call_args.args[0].provider, "tone")
+        await speech.synthesize("second")
+        self.assertEqual(catalog.resolve.call_args.args[0].provider, "custom")
+
     async def test_mcp_local_http(self):
         from mcp.server.fastmcp import FastMCP
 

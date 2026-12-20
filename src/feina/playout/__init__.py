@@ -16,6 +16,7 @@ class Playback:
     """The player owns the clock. A transport command alone never opens the mouth."""
 
     def __init__(self, publish, command, perform, clock=monotonic):
+        self.on_terminal = None
         self.publish = publish
         self.command = command
         self.perform = perform
@@ -42,9 +43,9 @@ class Playback:
     def notify(self):
         self.publish("playback", self.state())
 
-    def start(self, text, audio, mime, mood):
+    def start(self, text, audio, mime, mood, *, utterance_id=None):
         self.stop()
-        self.clip = Clip(uuid4().hex, text, audio, mime, mood)
+        self.clip = Clip(utterance_id or uuid4().hex, text, audio, mime, mood)
         self.caption = text[:36]
         self.phase = "loading"
         self.updated = self.clock()
@@ -64,6 +65,11 @@ class Playback:
         self.level = 0
         self.perform(0, None)
         self.notify()
+
+    def _terminal(self, phase):
+        self.stop(phase)
+        if self.on_terminal:
+            self.on_terminal(phase)
 
     def control(self, action, volume):
         if action == "volume":
@@ -87,7 +93,7 @@ class Playback:
         self.sequence = sequence
         self.updated = self.clock()
         if phase in ("ended", "failed"):
-            return self.stop("idle" if phase == "ended" else "failed")
+            return self._terminal("idle" if phase == "ended" else "failed")
         changed = phase != self.phase
         self.phase = phase
         self.position = position
@@ -108,7 +114,7 @@ class Playback:
         elapsed = self.clock() - self.updated
         if self.clip and self.phase != "paused":
             if elapsed > 15:
-                self.stop("failed")
+                self._terminal("failed")
             elif elapsed > 0.35 and self.level:
                 self.level = 0
                 self.perform(0, None)

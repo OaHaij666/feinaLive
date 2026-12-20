@@ -19,9 +19,41 @@ class Model(BaseHTTPRequestHandler):
         if (
             self.path != "/v1/chat/completions"
             or "小飞娜" not in prompt["messages"][0]["content"]
-            or prompt["messages"][-1]["content"] != "这是本地测试"
+            or prompt["messages"][-1]["content"] not in ("这是本地测试", "取消测试")
         ):
             self.send_error(400)
+            return
+        if prompt.get("stream"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+
+            def push(delta, finish=None):
+                data = json.dumps(
+                    {"choices": [dict(index=0, delta=delta, finish_reason=finish)]},
+                    ensure_ascii=False,
+                )
+                self.wfile.write(f"data: {data}\n\n".encode())
+                self.wfile.flush()
+
+            if prompt.get("tools"):
+                name = prompt["tools"][0]["function"]["name"]
+                push(
+                    dict(
+                        tool_calls=[
+                            dict(index=0, id="test-tool", function=dict(name=name, arguments="{}"))
+                        ]
+                    ),
+                    "tool_calls",
+                )
+            else:
+                push(dict(content="本地模型"))
+                if prompt["messages"][-1]["content"] == "取消测试":
+                    time.sleep(2)
+                    return
+                time.sleep(0.08)
+                push(dict(content="已响应"), "stop")
+            self.wfile.write(b"data: [DONE]\n\n")
             return
         data = json.dumps({"choices": [{"message": {"content": "本地模型已响应"}}]}).encode()
         self.send_response(200)

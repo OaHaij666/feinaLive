@@ -2,6 +2,7 @@ import { $, el, connect } from '/shared/net.js'
 import { canvas } from '/shared/canvas.js'
 import { names, row, resolveLayout, widgetIcons } from '/shared/widgets.js'
 import { api, action, fill, put, notice, icons } from './common.js'
+import { showQueue } from './queue.js'
 import { setup } from './settings.js'
 icons()
 let current,
@@ -193,10 +194,11 @@ $('preview').onclick = action(async () => {
     if (e.name !== 'AbortError') throw e
   }
 })
-$('speak').onsubmit = action(async () => {
+$('speak').onsubmit = action(async (event) => {
   previewToken++
   $('sample').pause()
-  await api('say', { text: $('script').value, mood: $('mood').value })
+  const endpoint = event.submitter === $('enqueue') ? 'queue' : 'say'
+  await api(endpoint, { text: $('script').value, mood: $('mood').value })
 })
 $('pause').onclick = action(async () =>
   api('control', { action: phase === 'paused' ? 'resume' : 'pause' }),
@@ -273,6 +275,13 @@ async function refresh() {
   if (JSON.stringify(s.tools) !== JSON.stringify(tools)) {
     const key = $('tool').value
     tools = s.tools
+    const selected = $('proposalTool').value
+    $('proposalTool').replaceChildren(
+      new Option('不提供工具', ''),
+      ...tools.map((t) => new Option(t.name, t.name)),
+    )
+    if (tools.some((t) => t.name === selected))
+      $('proposalTool').value = selected
     fill($('tool'), Object.fromEntries(tools.map((t) => [t.name, t.name])))
     if (tools.some((t) => t.name === key)) $('tool').value = key
     args()
@@ -312,6 +321,9 @@ connect(
         break
       case 'screens':
         screenCount(body)
+        break
+      case 'queue':
+        showQueue(body)
         break
       case 'playback':
         playback(body)

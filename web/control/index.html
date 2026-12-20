@@ -182,15 +182,24 @@
                   <button id="preview" type="button">
                     <i data-icon="phones"></i>试听
                   </button>
-                  <button class="main" id="say">
+                  <button class="main" id="say" title="立即送播，替换当前语音">
                     <i data-icon="send"></i>送播
                   </button>
+                  <button id="enqueue" title="按加入顺序播报">排队</button>
                   <button type="button" id="pause" disabled>暂停</button>
-                  <button id="stop" type="button">
+                  <button id="stop" type="button" title="停止播报并清空队列">
                     <i data-icon="stop"></i>停止
                   </button>
                 </div>
               </form>
+              <section id="upcoming" hidden>
+                <div class="line">
+                  <strong id="pendingLabel"></strong><span class="grow"></span
+                  ><span>停止将清空队列</span>
+                </div>
+                <ol id="pending"></ol>
+              </section>
+              <p id="speechError" role="status" hidden></p>
               <audio id="sample" controls hidden></audio>
             </section>
           </div>
@@ -362,14 +371,38 @@
             </section>
             <section class="panel stack">
               <h2><i data-icon="chat"></i>生成测试</h2>
-              <p>仅向已保存的模型发送文本和角色提示词，生成后可手动送播。</p>
+              <p>
+                只发送本次输入和已保存的角色提示词。选择工具后会附带该工具的说明和参数，供模型提出建议，不会自动执行。
+              </p>
               <textarea
                 id="question"
                 rows="3"
                 placeholder="向主播打个招呼"
               ></textarea
-              ><button id="generate" class="main">生成回复</button>
+              ><label
+                >工具提议<select id="proposalTool">
+                  <option value="">不提供工具</option>
+                </select></label
+              >
+              <div class="line wrap">
+                <button id="generate" class="main">生成回复</button
+                ><button id="cancelGeneration" hidden>取消生成</button
+                ><label class="line"
+                  ><input
+                    type="checkbox"
+                    id="streaming"
+                    checked
+                  />流式输出</label
+                >
+              </div>
+              <span
+                id="generationStatus"
+                class="muted"
+                role="status"
+                hidden
+              ></span>
               <pre id="answer"></pre>
+              <pre id="proposals"></pre>
               <button id="transfer" hidden>带入即时播报</button>
             </section>
           </div>

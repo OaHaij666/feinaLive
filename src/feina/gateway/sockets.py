@@ -68,6 +68,8 @@ def install(app, studio, role):
             return
         screens = studio.screens
         with screens.attach(role == "control", studio.public, studio.release) as peer:
+            if role == "control":
+                peer.send("queue", studio.broadcast.state())
 
             def receive(packet):
                 if peer is not screens.owner:

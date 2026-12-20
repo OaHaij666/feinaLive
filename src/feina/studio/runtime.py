@@ -1,5 +1,4 @@
-import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from feina.avatar import Cue, Performance
@@ -13,7 +12,9 @@ from feina.tools.components import ComponentTools
 from feina.tools.mcp import Connections
 from feina.voice import Synthesizer
 
+from .broadcast import Broadcast
 from .library import Library
+from .rehearsal import prepare
 from .settings import Settings
 
 
@@ -32,7 +33,15 @@ class Studio:
     stage: Stage
     library: Library
     ports: dict
-    ticket: int = 0
+    broadcast: Broadcast = field(init=False)
+
+    def __post_init__(self):
+        self.broadcast = Broadcast(
+            self.audio,
+            lambda: self.speech.bind(),
+            self.screens.require,
+            self.screens.control,
+        )
 
     def public(self, owner):
         return dict(
@@ -59,28 +68,21 @@ class Studio:
         return self.room.accept(sid, message)
 
     async def generate(self, text):
-        profile = self.settings.store["profile"]
-        return await self.model.generate(text, f"主播名：{profile.name}\n{profile.prompt}")
+        request = prepare(self.settings.store["profile"], text, (), (), self.tools)
+        return (await self.model.complete(request)).text
 
     def release(self):
-        self.ticket += 1
-        self.audio.stop()
+        self.broadcast.stop()
         self.ui.detach()
 
     def command(self, action, volume):
         if action == "stop":
-            self.ticket += 1
-        self.audio.control(action, volume)
+            self.broadcast.stop()
+        else:
+            self.audio.control(action, volume)
 
     async def speak(self, text, mood):
-        player = self.screens.require()
-        self.ticket += 1
-        ticket = self.ticket
-        async with asyncio.timeout(80):
-            data, mime = await self.speech.synthesize(text)
-        if ticket != self.ticket or player is not self.screens.owner:
-            raise ValueError("送播已取消或主播放器已断开")
-        return self.audio.start(text, data, mime, mood)
+        return await self.broadcast.speak(text, mood)
 
     def internal(self):
         async def now(args):

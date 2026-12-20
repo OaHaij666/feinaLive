@@ -9,14 +9,12 @@ from feina.config import Record
 from feina.live import Message, Room
 from feina.voice import media_type
 
+from . import generation
+
 
 class Speech(Record):
     text: str = Field(min_length=1, max_length=800)
     mood: Mood = "neutral"
-
-
-class Prompt(Record):
-    text: str = Field(min_length=1, max_length=5000)
 
 
 class Command(Record):
@@ -44,6 +42,8 @@ def outputs(app, s):
 
 
 def controls(app, s):
+    generation.install(app, s)
+
     @app.get("/api/state")
     async def state():
         return dict(
@@ -51,6 +51,7 @@ def controls(app, s):
             session=s.room.active,
             screens=len(s.screens.players),
             playback=s.audio.state(),
+            queue=s.broadcast.state(),
             avatar=s.stage.status(),
             mcp=s.mcp.status,
             tools=s.tools.describe(),
@@ -78,10 +79,6 @@ def controls(app, s):
     async def publish(sid: str, body: Message):
         return {"accepted": s.inject(sid, body)}
 
-    @app.post("/api/generate")
-    async def generate(body: Prompt):
-        return {"text": await s.generate(body.text)}
-
     @app.post("/api/preview")
     async def preview(body: Speech):
         data, mime = await s.speech.synthesize(body.text)
@@ -90,6 +87,15 @@ def controls(app, s):
     @app.post("/api/say")
     async def say(body: Speech):
         return {"id": await s.speak(body.text, body.mood)}
+
+    @app.post("/api/queue", status_code=202)
+    async def enqueue(body: Speech):
+        return {"id": s.broadcast.enqueue(body.text, body.mood)}
+
+    @app.delete("/api/queue/{identifier}")
+    async def remove_line(identifier: str):
+        s.broadcast.remove(identifier)
+        return s.broadcast.state()
 
     @app.post("/api/control")
     async def control(body: Command):

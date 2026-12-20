@@ -1,5 +1,7 @@
 import asyncio
 import sys
+from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import Protocol
 
 from feina.config import Route
@@ -9,6 +11,8 @@ from . import chinese, local, protocols
 
 
 class Synthesizer(Protocol):
+    def bind(self) -> Callable[[str], Awaitable[tuple[bytes, str]]]: ...
+
     async def synthesize(self, text: str) -> tuple[bytes, str]: ...
 
 
@@ -89,8 +93,14 @@ class Speech:
         self.catalog = catalog
         self.limit = asyncio.Semaphore(2)
 
+    def bind(self):
+        # Pin the destination and voice, but never retain the credential in a queue.
+        return partial(self._synthesize, self.route().model_copy())
+
     async def synthesize(self, text):
-        r = self.route()
+        return await self._synthesize(self.route(), text)
+
+    async def _synthesize(self, r, text):
         fn, key = self.catalog.resolve(r)
         async with self.limit:
             data = await fn(self.client, r, key, text)

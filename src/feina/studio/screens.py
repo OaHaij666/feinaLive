@@ -50,6 +50,10 @@ class Screens:
         if self.owner:
             self.owner.send(event, body)
 
+    def control(self, event, body):
+        for desk in self.desks:
+            desk.send(event, body)
+
     def cast(self, event, body):
         for peer in (*self.desks, *self.players):
             peer.send(event, body)

@@ -133,6 +133,20 @@ class Providers(unittest.IsolatedAsyncioTestCase):
 
 @unittest.skipUnless(os.getenv("FEINA_TEST_THA") == "1", "requires optional weights")
 class Portrait(unittest.TestCase):
+    def test_lossless_bgra_frames(self):
+        import numpy as np
+
+        from feina.avatar.png import encode_frame
+
+        raw = np.random.default_rng(191).integers(0, 256, (512, 512, 4), dtype=np.uint8)
+        source = raw.copy()
+        with Image.open(io.BytesIO(encode_frame(raw))) as frame:
+            self.assertEqual(frame.mode, "RGBA")
+            np.testing.assert_array_equal(np.asarray(frame), source[:, :, [2, 1, 0, 3]])
+        np.testing.assert_array_equal(raw, source)
+        with self.assertRaises(ValueError):
+            encode_frame(raw[:256])
+
     def test_real_episodes(self):
         from feina.avatar.tha import THA
 

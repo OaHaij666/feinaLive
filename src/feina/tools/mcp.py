@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from functools import partial
 
@@ -86,7 +87,8 @@ class Connections:
                         self.registry.replace(group, tools)
                         self.status[name] = f"已连接 · {len(tools)} 个工具"
                         await asyncio.sleep(15)
-            except Exception:
+            except Exception as exc:
+                logging.getLogger(__name__).warning("mcp_retry %s", type(exc).__name__)
                 self.status[name] = "离线，稍后重连"
             finally:
                 self.registry.remove(group)

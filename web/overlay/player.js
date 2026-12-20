@@ -1,3 +1,4 @@
+import { sourceFor } from './stream.js'
 import { $ } from '/shared/net.js'
 export function player(send) {
   let context,
@@ -10,6 +11,7 @@ export function player(send) {
     unlock.hidden = true
     if (!old) return
     clearInterval(old.poll)
+    old.dispose()
     old.element.pause()
     old.element.removeAttribute('src')
     old.element.load()
@@ -49,7 +51,7 @@ export function player(send) {
   function start(state) {
     clear()
     context ??= new AudioContext()
-    const element = new Audio('/audio/' + state.id)
+    const element = new Audio()
     element.volume = volume
     const analyser = context.createAnalyser()
     analyser.fftSize = 1024
@@ -87,6 +89,7 @@ export function player(send) {
         report(c, 'playing', Math.max(0, Math.min(1, (rms - 0.008) * 6)))
       }, 40)
     }
+    c.dispose = sourceFor(element, state, () => report(c, 'failed'))
     if (context.state !== 'running') unlock.hidden = false
     resume(c)
   }

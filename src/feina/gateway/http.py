@@ -1,15 +1,22 @@
 from typing import Literal
 
 from fastapi import HTTPException, Response, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import Field
 
 from feina.avatar import Cue, Mood
 from feina.config import Record
 from feina.live import Message, Room
+from feina.playout import Buffer
 from feina.voice import media_type
+from feina.voice.audio import describe
 
 from . import generation
+
+
+class ConditionalUpdate(Record):
+    expected: dict
+    value: dict
 
 
 class Speech(Record):
@@ -32,6 +39,8 @@ def outputs(app, s):
         clip = s.audio.clip
         if not clip or clip.id != token:
             raise HTTPException(404)
+        if isinstance(clip.audio, Buffer):
+            return StreamingResponse(clip.audio.read(), media_type=clip.mime)
         return Response(clip.audio, media_type=clip.mime)
 
     @app.get("/tracks/{key}")
@@ -54,7 +63,8 @@ def controls(app, s):
             queue=s.broadcast.state(),
             avatar=s.stage.status(),
             mcp=s.mcp.status,
-            tools=s.tools.describe(),
+            tools=s.tools.describe(include_restricted=True),
+            execution=s.tools.status(),
             tracks=s.library.list(),
         )
 
@@ -65,6 +75,18 @@ def controls(app, s):
     @app.put("/api/settings/{key}")
     async def update(key: str, body: dict):
         return await s.settings.update(key, body)
+
+    @app.patch("/api/settings/{key}")
+    async def compare_and_update(
+        key: Literal["layout", "scenes", "tools"], body: ConditionalUpdate
+    ):
+        saved = await s.settings.compare_and_update(key, body.expected, body.value)
+        if saved is None:
+            return JSONResponse(
+                {"error": "配置已在其他窗口更新", "current": s.settings.store[key].model_dump()},
+                409,
+            )
+        return saved
 
     @app.post("/api/room")
     async def connect(body: Room):
@@ -82,7 +104,17 @@ def controls(app, s):
     @app.post("/api/preview")
     async def preview(body: Speech):
         data, mime = await s.speech.synthesize(body.text)
-        return Response(data, media_type=mime)
+        info = describe(data)
+        headers = {"X-Audio-Bytes": str(info.size)}
+        if info.duration is not None:
+            headers.update(
+                {
+                    "X-Audio-Duration": str(info.duration),
+                    "X-Audio-Rate": str(info.sample_rate),
+                    "X-Audio-Channels": str(info.channels),
+                }
+            )
+        return Response(data, media_type=mime, headers=headers)
 
     @app.post("/api/say")
     async def say(body: Speech):
@@ -109,7 +141,7 @@ def controls(app, s):
 
     @app.post("/api/invoke/{name}")
     async def invoke(name: str, body: Invocation):
-        return {"result": await s.tools.invoke(name, body.arguments)}
+        return {"result": await s.tools.invoke(name, body.arguments, manual=True)}
 
     @app.post("/api/tracks")
     async def upload(file: UploadFile):

@@ -1,10 +1,15 @@
 from dataclasses import replace
 
+from pydantic import Field
+
 from feina.config import Route
 from feina.config.catalog import Preset
 
+from .features import Feature
+
 
 class TextRoute(Route):
+    disabled_features: list[Feature] = Field(default_factory=list, max_length=4)
     provider: str = "disabled"
 
 
@@ -31,7 +36,7 @@ _OPTIONS = {
 }
 
 
-CAPABILITIES = ("多轮文本", "流式输出", "工具提议")
+CAPABILITIES = ("多轮文本", "流式输出", "工具提议", "图片", "结构化输出", "工具结果")
 PRESETS = {
     name: replace(option, capabilities=CAPABILITIES) if option.url else option
     for name, option in _OPTIONS.items()

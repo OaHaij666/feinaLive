@@ -1,9 +1,10 @@
-import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
+
+from .policy import Execution, Rules
 
 
 @dataclass(frozen=True)
@@ -15,7 +16,8 @@ class Tool:
 
 
 class Registry:
-    def __init__(self):
+    def __init__(self, settings=Rules):
+        self.execution = Execution(settings)
         self._groups = {}
 
     def replace(self, group, tools):
@@ -34,18 +36,29 @@ class Registry:
     def remove(self, group):
         self._groups.pop(group, None)
 
-    def describe(self):
+    def describe(self, *, include_restricted=False):
+        rules = self.execution.settings()
         return [
             dict(name=name, description=t.description, schema=t.schema)
             for group in self._groups.values()
             for name, t in group.items()
+            if include_restricted or rules.get(name).access == "enabled"
         ]
 
-    async def invoke(self, name, args):
+    def _resolve(self, name, args):
         tool = next((g[name] for g in self._groups.values() if name in g), None)
         if not tool:
             raise ValueError("工具不可用，请刷新目录")
         if not Draft202012Validator(tool.schema).is_valid(args):
             raise ValueError("参数不符合工具声明")
-        async with asyncio.timeout(20):
-            return await tool.run(args)
+        return tool
+
+    async def invoke(self, name, args, *, manual=False):
+        return await self.execution.run(name, self._resolve, args, manual)
+
+    def status(self):
+        return dict(
+            active=dict(self.execution.active),
+            recent=list(self.execution.recent),
+            rules=self.execution.settings().model_dump(),
+        )

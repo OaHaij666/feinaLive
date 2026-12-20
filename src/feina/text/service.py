@@ -22,19 +22,28 @@ class Generation:
         return answer.text
 
     async def complete(self, request: Request) -> Reply:
-        async with aclosing(self._run(request, False)) as events:
+        async with aclosing(self._run(request, False, self.route())) as events:
             async for event in events:
                 if isinstance(event, Reply):
                     return event
         raise ValueError("服务未返回结果")
 
     def stream(self, request: Request) -> AsyncIterator[str | Reply]:
-        return self._run(request, True)
+        # Streaming responses may start iterating after another window changes settings.
+        return self._run(request, True, self.route())
 
-    async def _run(self, request, stream):
-        route = self.route()
+    async def _run(self, request, stream, route):
         if route.provider == "disabled":
             raise ValueError("请先选择文本模型")
+        required = {
+            "stream": stream,
+            "tools": request.tools or request.results,
+            "vision": request.picture,
+            "structured": request.output_schema,
+        }
+        for feature in route.disabled_features:
+            if required[feature]:
+                raise ValueError(f"当前模型已禁用该能力（{feature}）")
         adapter, key = self.catalog.resolve(route)
         turn = adapter(request)
         url, headers, body = turn.encode(route, key, stream)

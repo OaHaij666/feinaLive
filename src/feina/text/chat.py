@@ -1,3 +1,5 @@
+import json
+
 from .turn import Turn
 
 
@@ -6,7 +8,30 @@ class Chat(Turn):
         req = self.request
         messages = [{"role": "system", "content": req.system}] if req.system else []
         messages.extend({"role": m.role, "content": m.text} for m in req.messages)
+        if pic := req.picture:
+            messages[-1]["content"] = [
+                dict(type="text", text=messages[-1]["content"]),
+                dict(type="image_url", image_url={"url": f"data:{pic.mime};base64,{pic.data}"}),
+            ]
+        if req.results:
+            calls = [
+                dict(
+                    id=r.id,
+                    type="function",
+                    function=dict(name=name, arguments=json.dumps(r.arguments, ensure_ascii=False)),
+                )
+                for name, r in self.feedback()
+            ]
+            messages.append(dict(role="assistant", tool_calls=calls))
+            messages.extend(
+                dict(role="tool", tool_call_id=r.id, content=r.result) for r in req.results
+            )
         body = dict(model=route.model, messages=messages)
+        if req.output_schema:
+            body["response_format"] = dict(
+                type="json_schema",
+                json_schema=dict(name="reply", strict=True, schema=req.output_schema),
+            )
         if stream:
             body["stream"] = True
         if req.tools:

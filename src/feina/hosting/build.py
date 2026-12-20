@@ -14,12 +14,23 @@ from feina.live.bilibili import bilibili
 from feina.playout import Playback
 from feina.studio.library import Library
 from feina.studio.runtime import Studio
-from feina.studio.schema import Layout, Profile
+from feina.studio.schema import Layout, Profile, Scenes
 from feina.studio.screens import Screens
 from feina.studio.settings import Settings
-from feina.tools import Registry
+from feina.tools import Registry, Rules
 from feina.tools.components import ComponentTools
 from feina.tools.mcp import Connections, Servers
+
+SCHEMAS = {
+    "profile": Profile,
+    "tools": Rules,
+    "layout": Layout,
+    "scenes": Scenes,
+    "text": text.TextRoute,
+    "voice": voice.VoiceRoute,
+    "avatar": Appearance,
+    "mcp": Servers,
+}
 
 
 async def watchdog(audio):
@@ -30,15 +41,7 @@ async def watchdog(audio):
 
 @asynccontextmanager
 async def build(root, data, ports):
-    schemas = {
-        "profile": Profile,
-        "layout": Layout,
-        "text": text.TextRoute,
-        "voice": voice.VoiceRoute,
-        "avatar": Appearance,
-        "mcp": Servers,
-    }
-    store = Store(data / "settings.json", schemas)
+    store = Store(data / "settings.json", SCHEMAS)
     vault = Vault(data.resolve())
     catalogs = {
         "text": Catalog("text", text.PRESETS, text.PROTOCOLS, vault),
@@ -46,9 +49,13 @@ async def build(root, data, ports):
     }
     screens = Screens()
     perf = Performance()
-    tools = Registry()
+    tools = Registry(lambda: store["tools"])
     room = Session(screens.cast, {"bilibili": bilibili})
     audio = Playback(screens.cast, screens.direct, perf.speak)
+    if not store.path.exists() and not all(
+        (data / "tha" / name).is_file() for name in ("decomposer.onnx", "merge.onnx")
+    ):
+        store.replace("avatar", {"driver": "puppet"})
     stage = Stage(
         lambda: store["avatar"],
         perf,

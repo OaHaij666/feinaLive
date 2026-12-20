@@ -5,10 +5,12 @@ from contextlib import ExitStack, nullcontext
 from pathlib import Path
 
 import uvicorn
+from pydantic import ValidationError
 
 from feina.gateway import create
 
 from .build import build
+from .diagnostics import diagnostics
 
 
 class Listener(uvicorn.Server):
@@ -35,6 +37,9 @@ async def serve(root, data, base):
                         access_log=False,
                         log_level="warning",
                         ws_max_size=65536,
+                        # Portrait frames are already PNG compressed. Avoid deflating each
+                        # frame again on the event loop for every viewer.
+                        ws_per_message_deflate=role != "portrait",
                         timeout_graceful_shutdown=2,
                     )
                 )
@@ -67,7 +72,14 @@ def main(root):
         import sys
 
         loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
-        asyncio.run(serve(root, args.data.resolve(), args.base_port), loop_factory=loop_factory)
+        with diagnostics(args.data.resolve()):
+            asyncio.run(serve(root, args.data.resolve(), args.base_port), loop_factory=loop_factory)
+    except ValidationError as exc:
+        parser.error(
+            "配置项无效，请检查 settings.json 中的 " + ".".join(map(str, exc.errors()[0]["loc"]))
+        )
+    except ValueError:
+        parser.error("配置或端口无效，请运行 scripts/doctor.py 检查")
     except OSError as exc:
         parser.error(str(exc))
     except KeyboardInterrupt:

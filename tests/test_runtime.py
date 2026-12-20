@@ -242,6 +242,19 @@ class Applications(unittest.IsolatedAsyncioTestCase):
         body["url"] = "https://example.net/v1"
         self.assertEqual((await self.control.put("/api/settings/text", json=body)).status_code, 422)
 
+    async def test_stale_layout_cannot_overwrite_newer_publish(self):
+        path = "/api/settings/layout"
+        before = self.s.settings.store["layout"].model_dump()
+        newer = {"theme": "ocean", "items": []}
+        result = await self.control.patch(path, json={"expected": before, "value": newer})
+        self.assertEqual(result.status_code, 200)
+        failed = await self.control.patch(path, json={"expected": before, "value": before})
+        self.assertEqual(failed.status_code, 409)
+        self.assertEqual(failed.json()["current"], newer)
+        self.assertEqual(self.s.public(False)["layout"], newer)
+        refused = await self.control.patch("/api/settings/text", json={"expected": {}, "value": {}})
+        self.assertEqual(refused.status_code, 422)
+
     async def test_empty_and_external_layout(self):
         for items in ([], [{"kind": "external_widget", "x": 0, "y": 0.5}]):
             response = await self.control.put("/api/settings/layout", json={"items": items})

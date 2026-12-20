@@ -3,7 +3,7 @@
 from feina.text import Function, Message, Request
 
 
-def prepare(profile, prompt, history, names, registry):
+def prepare(profile, prompt, history, names, registry, **options):
     available = {t["name"]: t for t in registry.describe()}
     tools = []
     for name in names:
@@ -15,4 +15,5 @@ def prepare(profile, prompt, history, names, registry):
         (*history, Message(role="user", text=prompt)),
         f"主播名：{profile.name}\n{profile.prompt}",
         tuple(tools),
+        **options,
     )

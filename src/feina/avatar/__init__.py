@@ -18,6 +18,7 @@ class Cue(Record):
 
 
 class Appearance(Record):
+    fps: int = Field(default=40, ge=15, le=60)
     driver: str = Field(default="tha", pattern="^[a-z][a-z0-9_-]{0,31}$")
     rest: Mood = "neutral"
     blink: bool = True

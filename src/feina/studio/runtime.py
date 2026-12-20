@@ -41,6 +41,7 @@ class Studio:
             lambda: self.speech.bind(),
             self.screens.require,
             self.screens.control,
+            lambda: self.settings.store["voice"].prefetch,
         )
 
     def public(self, owner):

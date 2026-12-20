@@ -17,9 +17,12 @@ const positions = {
   timer: [0.37, 0.14],
   dice: [0.61, 0.65],
 }
+export function instanceKey(w) {
+  return w.instance > 1 ? `${w.kind}_${w.instance}` : w.kind
+}
 export function item(kind) {
   const [x, y] = positions[kind]
-  return { kind, x, y, scale: 1 }
+  return { instance: 1, opacity: 1, label: '', kind, x, y, scale: 1 }
 }
 export const widgetIcons = {
   frame:

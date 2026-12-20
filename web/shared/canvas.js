@@ -1,6 +1,6 @@
 import { el } from './net.js'
-import { item, names, draw, subscribe } from './widgets.js'
-export function canvas(root, edit) {
+import { instanceKey, item, names, draw, subscribe } from './widgets.js'
+export function canvas(root, edit, select) {
   const nodes = new Map()
   let state = { history: [], counts: {} },
     layout,
@@ -16,10 +16,15 @@ export function canvas(root, edit) {
   }
   function mount(w) {
     const node = el('div', 'widget ' + w.kind)
-    nodes.set(w.kind, node)
+    const key = instanceKey(w)
+    node.dataset.instance = key
+    nodes.set(key, node)
     draw(node, w.kind)
+    const title = node.querySelector('.badge span,.track small')
+    if (title && w.label) title.textContent = w.label
+    node.style.opacity = w.opacity ?? 1
     root.append(node)
-    subscriptions.push(subscribe(w.kind, node, (value) => set(w.kind, value)))
+    subscriptions.push(subscribe(w.kind, node, (value) => set(key, value)))
     function position() {
       node.style.left = w.x * 100 + '%'
       node.style.top = w.y * 100 + '%'
@@ -32,6 +37,7 @@ export function canvas(root, edit) {
       grip = el('button', 'resize', '↘')
     const label = names[w.kind] || w.kind
     node.tabIndex = 0
+    node.onfocus = () => select?.(key)
     node.setAttribute('role', 'group')
     node.setAttribute('aria-label', label + '，方向键移动，按住 Shift 加速')
     remove.title = '移除' + label
@@ -109,7 +115,7 @@ export function canvas(root, edit) {
     root.replaceChildren()
     nodes.clear()
     for (const key of Object.keys(mirrors))
-      if (!value.items.some((w) => w.kind === key)) delete mirrors[key]
+      if (!value.items.some((w) => instanceKey(w) === key)) delete mirrors[key]
     for (const w of value.items) mount(w)
     update(state)
     for (const [k, v] of Object.entries(mirrors)) set(k, v)

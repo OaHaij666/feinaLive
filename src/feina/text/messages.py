@@ -12,6 +12,33 @@ class Messages(Turn):
             max_tokens=1024,
             messages=[{"role": m.role, "content": m.text} for m in req.messages],
         )
+        history = body["messages"]
+        if pic := req.picture:
+            history[-1]["content"] = [
+                dict(type="image", source=dict(type="base64", media_type=pic.mime, data=pic.data)),
+                dict(type="text", text=history[-1]["content"]),
+            ]
+        if req.results:
+            history.append(
+                dict(
+                    role="assistant",
+                    content=[
+                        dict(type="tool_use", id=r.id, name=n, input=r.arguments)
+                        for n, r in self.feedback()
+                    ],
+                )
+            )
+            history.append(
+                dict(
+                    role="user",
+                    content=[
+                        dict(type="tool_result", tool_use_id=r.id, content=r.result)
+                        for r in req.results
+                    ],
+                )
+            )
+        if req.output_schema:
+            body["output_config"] = {"format": dict(type="json_schema", schema=req.output_schema)}
         if stream:
             body["stream"] = True
         if req.tools:

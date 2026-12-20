@@ -1,11 +1,14 @@
+import { toolPolicy } from './policy.js'
+import { inspector } from './inspector.js'
 import { $, el, connect } from '/shared/net.js'
 import { canvas } from '/shared/canvas.js'
 import { names, row, resolveLayout, widgetIcons } from '/shared/widgets.js'
-import { api, action, fill, put, notice, icons } from './common.js'
+import { api, action, fill, replaceIfCurrent, notice, icons } from './common.js'
 import { showQueue } from './queue.js'
 import { setup } from './settings.js'
 icons()
 let current,
+  published,
   tools = [],
   session,
   mediaURL = '',
@@ -67,15 +70,21 @@ window.addEventListener('hashchange', () => {
 })
 function edited() {
   const layout = stage.snapshot()
+  properties.refresh()
   $('save').disabled = JSON.stringify(layout) === current
   $('save').textContent = $('save').disabled ? '已保存' : '保存布局'
   $('undo').hidden = $('save').disabled
   for (const b of $('palette').children) {
-    b.disabled = stage.has(b.dataset.add)
-    b.title = b.disabled ? '已添加，在画布上移除' : '添加到画布'
+    b.disabled = stage.has(b.dataset.add) || layout.items.length >= 64
+    b.title = stage.has(b.dataset.add)
+      ? '已添加，在画布上移除'
+      : b.disabled
+        ? '已达到组件数量上限'
+        : '添加到画布'
   }
 }
-const stage = canvas($('stage'), edited)
+const stage = canvas($('stage'), edited, (key) => properties.select(key))
+const properties = inspector(stage, edited)
 for (const [k, name] of Object.entries(names)) {
   const b = el('button', '', name)
   const icon = el('i', '')
@@ -87,7 +96,8 @@ for (const [k, name] of Object.entries(names)) {
   $('palette').append(b)
 }
 function load(initial) {
-  const layout = resolveLayout(initial)
+  published = initial
+  const layout = resolveLayout(structuredClone(initial))
   current = JSON.stringify(layout)
   stage.render(layout)
   $('theme').value = layout.theme
@@ -107,13 +117,26 @@ function countText() {
 }
 $('script').addEventListener('input', countText)
 countText()
-$('undo').onclick = () => load(JSON.parse(current))
+$('undo').onclick = () => load(published)
 $('theme').onchange = () => {
   stage.render({ ...stage.snapshot(), theme: $('theme').value })
   edited()
 }
 $('save').onclick = action(async () => {
-  current = JSON.stringify(await put('layout', stage.snapshot()))
+  const sent = JSON.stringify(stage.snapshot())
+  try {
+    published = await replaceIfCurrent('layout', published, JSON.parse(sent))
+  } catch (error) {
+    if (!error.current) throw error
+    published = error.current
+    current = JSON.stringify(resolveLayout(published))
+    edited()
+    if (!$('save').disabled)
+      throw Error('直播布局已变更。可撤销以载入新版，或再次保存覆盖。')
+  }
+  current = JSON.stringify(resolveLayout(published))
+  if (sent === JSON.stringify(stage.snapshot()))
+    stage.render(JSON.parse(current))
   edited()
   notice('布局已同步到直播页')
 })
@@ -258,6 +281,7 @@ $('upload').onsubmit = action(async () => {
   tracks(await api('tracks', data))
   $('file').value = ''
 })
+const showPolicy = toolPolicy(refresh)
 async function refresh() {
   const s = await api('state')
   screenCount(s.screens)
@@ -268,6 +292,8 @@ async function refresh() {
   $('device').textContent =
     s.avatar.error ||
     `${s.avatar.device || '等待渲染'} · ${s.avatar.viewers} 个画面连接`
+  $('renderMetrics').textContent =
+    `渲染中位 ${s.avatar.render_ms ?? '—'} ms · 缓存命中 ${s.avatar.cache_hits} · 替换未消费帧 ${s.avatar.replaced}`
   $('servers').textContent = Object.entries(s.mcp)
     .map((pair) => pair.join('　'))
     .join('\n')
@@ -275,17 +301,11 @@ async function refresh() {
   if (JSON.stringify(s.tools) !== JSON.stringify(tools)) {
     const key = $('tool').value
     tools = s.tools
-    const selected = $('proposalTool').value
-    $('proposalTool').replaceChildren(
-      new Option('不提供工具', ''),
-      ...tools.map((t) => new Option(t.name, t.name)),
-    )
-    if (tools.some((t) => t.name === selected))
-      $('proposalTool').value = selected
     fill($('tool'), Object.fromEntries(tools.map((t) => [t.name, t.name])))
     if (tools.some((t) => t.name === key)) $('tool').value = key
     args()
   }
+  showPolicy(s.execution, tools)
 }
 function status(value) {
   connected = value
@@ -337,6 +357,7 @@ connect(
 )
 action(async () => {
   const [config] = await Promise.all([api('settings'), refresh()])
+  properties.scenes(config.current.scenes.layouts)
   setup(config, go)
   const hash = location.hash.slice(1)
   go(['studio', 'sound', 'tools', 'settings'].includes(hash) ? hash : 'studio')

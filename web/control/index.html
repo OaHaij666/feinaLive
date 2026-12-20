@@ -105,6 +105,52 @@
               <strong>组件</strong>
               <div id="palette"></div>
             </div>
+            <details id="inspector" class="options">
+              <summary>组件属性与场景</summary>
+              <div class="stack">
+                <div class="line wrap">
+                  <select id="instance" aria-label="组件实例"></select
+                  ><button id="duplicate">复制组件</button
+                  ><button id="front">置顶</button
+                  ><button id="back">置底</button>
+                </div>
+                <div id="properties" class="line wrap">
+                  <label
+                    >不透明度<input
+                      id="opacity"
+                      type="range"
+                      min="15"
+                      max="100" /></label
+                  ><label class="grow"
+                    >显示标题<input
+                      id="widgetLabel"
+                      placeholder="使用预设标题"
+                      maxlength="20"
+                  /></label>
+                </div>
+                <div class="line wrap">
+                  <input
+                    class="grow"
+                    id="sceneName"
+                    placeholder="新场景名称"
+                    maxlength="32"
+                    aria-label="新场景名称"
+                  /><button id="storeScene">存入场景库</button>
+                </div>
+                <div class="line wrap">
+                  <select
+                    id="sceneList"
+                    aria-label="已保存场景"
+                    class="grow"
+                  ></select
+                  ><button id="loadScene">载入预览</button
+                  ><button id="deleteScene" class="flat">删除</button>
+                </div>
+                <p>
+                  场景只保存布局与主题。载入后点击「保存布局」才会推送到直播页。
+                </p>
+              </div>
+            </details>
             <p class="hint">
               <i data-icon="info"></i
               ><span id="sceneHint">试景背景仅在这里显示，OBS 中保持透明。</span
@@ -131,6 +177,7 @@
                     <option value="chat">弹幕</option>
                     <option value="gift">礼物</option>
                     <option value="follow">关注</option>
+                    <option value="like">点赞</option>
                     <option value="join">进场</option>
                   </select>
                   <i data-icon="user"></i
@@ -213,7 +260,16 @@
               <iframe id="monitor" title="独立数字人预览"></iframe>
             </div>
             <p id="device"></p>
+            <p class="muted" id="renderMetrics"></p>
             <form id="appearance" class="stack">
+              <label
+                >渲染帧率上限<input
+                  type="number"
+                  min="15"
+                  max="60"
+                  required
+                  id="fps"
+              /></label>
               <label
                 >渲染方案<select id="driver">
                   <option value="tha">THA3 · 本地推理</option>
@@ -310,10 +366,49 @@
               <h2><i data-icon="box"></i>工具调用</h2>
               <select id="tool" aria-label="工具"></select>
               <p id="toolDesc"></p>
+              <details id="toolRules" class="options">
+                <summary>权限与执行限制</summary>
+                <div class="stack">
+                  <label
+                    >当前工具<select id="access">
+                      <option value="enabled">允许提议与调用</option>
+                      <option value="manual">仅管理台手动调用</option>
+                      <option value="disabled">禁用</option>
+                    </select></label
+                  >
+                  <div class="line">
+                    <label
+                      >工具并发<input
+                        type="number"
+                        min="1"
+                        max="16"
+                        id="parallel" /></label
+                    ><label
+                      >超时秒数<input
+                        type="number"
+                        min="0.1"
+                        step="0.1"
+                        max="120"
+                        id="seconds" /></label
+                    ><label
+                      >总并发<input
+                        type="number"
+                        min="1"
+                        max="64"
+                        id="globalLimit"
+                    /></label>
+                  </div>
+                  <button id="applyPolicy">保存策略</button>
+                </div>
+              </details>
               <label
                 >输入参数 · JSON<textarea id="args" rows="4"></textarea></label
               ><button id="call" class="main">执行工具</button>
               <pre id="result"></pre>
+              <details class="options">
+                <summary>调用记录 <span id="running"></span></summary>
+                <ol id="audit"></ol>
+              </details>
             </section>
             <section class="panel stack">
               <h2><i data-icon="link"></i>MCP 服务</h2>
@@ -372,8 +467,33 @@
             <section class="panel stack">
               <h2><i data-icon="chat"></i>生成测试</h2>
               <p>
-                只发送本次输入和已保存的角色提示词。选择工具后会附带该工具的说明和参数，供模型提出建议，不会自动执行。
+                输入、所选图片、工具声明与角色提示词会发送至已保存的模型。工具提议不会自动执行。
               </p>
+              <details class="options">
+                <summary>图片与结构化输出</summary>
+                <div class="stack">
+                  <label
+                    >附加图片 · 最大 4 MiB<input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      id="picture" /></label
+                  ><button id="clearPicture" class="flat">移除图片</button>
+                  <label
+                    >输出约束 · JSON Schema<textarea
+                      id="schema"
+                      rows="4"
+                      placeholder="留空使用普通文本"
+                    ></textarea>
+                  </label>
+                  <label
+                    >工具结果 · JSON 数组<textarea
+                      id="feedback"
+                      rows="3"
+                      placeholder="向上次提议的对象补充 result 字符串，使用相同工具再次生成"
+                    ></textarea>
+                  </label>
+                </div>
+              </details>
               <textarea
                 id="question"
                 rows="3"

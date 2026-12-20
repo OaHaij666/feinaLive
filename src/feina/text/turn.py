@@ -8,6 +8,7 @@ from uuid import uuid4
 from jsonschema import Draft202012Validator
 
 from .contracts import Proposal, Reply, Request
+from .features import parse_result
 
 
 @dataclass
@@ -16,6 +17,7 @@ class Partial:
     identifier: str = ""
     raw: str = ""
     arguments: dict | None = None
+    signature: str | None = None
 
 
 class Turn:
@@ -30,14 +32,26 @@ class Turn:
         self.reason = None
         self.parts: list[str] = []
 
+    def feedback(self):
+        aliases = {fn.name: alias for alias, fn in self.functions.items()}
+        for result in self.request.results:
+            alias = aliases.get(result.name)
+            if not alias or not Draft202012Validator(self.functions[alias].parameters).is_valid(
+                result.arguments
+            ):
+                raise ValueError("回传参数与当前工具声明不符")
+            yield alias, result
+
     def declarations(self, schema_key="parameters"):
         return [
             dict(name=name, description=fn.description, **{schema_key: fn.parameters})
             for name, fn in self.functions.items()
         ]
 
-    def fragment(self, index, *, name="", identifier="", arguments=None):
+    def fragment(self, index, *, name="", identifier="", arguments=None, signature=None):
         call = self.pending.setdefault(index, Partial())
+        if signature:
+            call.signature = signature
         if name:
             call.name += name
         if identifier:
@@ -74,7 +88,7 @@ class Turn:
                 raise ValueError("模型工具参数不是完整的 JSON") from exc
             if not isinstance(args, dict) or not Draft202012Validator(fn.parameters).is_valid(args):
                 raise ValueError("模型工具参数不符合声明")
-            calls.append(Proposal(part.identifier or uuid4().hex, fn.name, args))
+            calls.append(Proposal(part.identifier or uuid4().hex, fn.name, args, part.signature))
         if len({c.id for c in calls}) != len(calls):
             raise ValueError("模型返回了重复的调用标识")
         if self.reason in ("tool_calls", "tool_use") and not calls:
@@ -82,4 +96,9 @@ class Turn:
         text = "".join(self.parts)
         if not calls and not text.strip():
             raise ValueError("服务未返回文本")
-        return Reply(text, tuple(calls))
+        structured = (
+            parse_result(text, self.request.output_schema)
+            if self.request.output_schema and not calls
+            else None
+        )
+        return Reply(text, tuple(calls), structured)

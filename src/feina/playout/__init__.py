@@ -2,12 +2,14 @@ from dataclasses import dataclass
 from time import monotonic
 from uuid import uuid4
 
+from .buffer import Buffer
+
 
 @dataclass(frozen=True)
 class Clip:
     id: str
     text: str
-    audio: bytes
+    audio: bytes | Buffer
     mime: str
     mood: str
 
@@ -38,6 +40,9 @@ class Playback:
             phase=self.phase,
             position=self.position,
             volume=self.volume,
+            duration=self.duration,
+            mime=self.clip.mime if self.clip else None,
+            streaming=bool(self.clip and isinstance(self.clip.audio, Buffer)),
         )
 
     def notify(self):
@@ -55,6 +60,8 @@ class Playback:
 
     def stop(self, phase="idle"):
         if self.clip:
+            if isinstance(self.clip.audio, Buffer):
+                self.clip.audio.close()
             self.command("stop", {"id": self.clip.id})
         self.clip = None
         self.caption = ""
@@ -65,6 +72,10 @@ class Playback:
         self.level = 0
         self.perform(0, None)
         self.notify()
+
+    def stream_failed(self, buffer):
+        if self.clip and self.clip.audio is buffer:
+            self._terminal("failed")
 
     def _terminal(self, phase):
         self.stop(phase)
@@ -100,8 +111,12 @@ class Playback:
         self.level = level if phase == "playing" else 0
         self.perform(self.level, self.clip.mood if phase == "playing" else None)
         # Approximate pagination only when the provider supplies no word timing.
-        if duration > 0 and len(self.clip.text) > 36:
-            self.duration = duration
+        self.duration = duration or self.duration
+        part = self.clip.audio.caption(position) if isinstance(self.clip.audio, Buffer) else None
+        if part:
+            changed = changed or part != self.caption
+            self.caption = part
+        elif duration > 0 and len(self.clip.text) > 36:
             chunks = (len(self.clip.text) + 35) // 36
             index = min(chunks - 1, int(position / duration * chunks))
             part = self.clip.text[index * 36 : (index + 1) * 36]

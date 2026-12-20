@@ -361,6 +361,138 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
       () => document.querySelector('#name').value === '小飞娜',
     )
     assert.equal(await a.inputValue('#voiceProvider'), 'tone')
+    await a.click('#settings details:has(#picture) summary')
+    await a.setInputFiles('#picture', 'var/portrait.png')
+    await a.fill(
+      '#schema',
+      JSON.stringify({
+        type: 'object',
+        properties: { ok: { type: 'boolean' } },
+        required: ['ok'],
+        additionalProperties: false,
+      }),
+    )
+    await a.fill('#question', '看图')
+    await a.click('#generate')
+    await a
+      .locator('#answer')
+      .getByText('{"ok":true}', { exact: true })
+      .waitFor()
+    assert(await a.isHidden('#transfer'))
+    const previous = (await api('settings')).current.text
+    const alternate = {
+      provider: previous.provider,
+      url: previous.url,
+      model: 'second-local',
+    }
+    await api('settings/text', alternate, 'PUT')
+    await a.click('#generate')
+    await a.getByText(/模型配置已在其他窗口变更/).waitFor()
+    await a.fill('#feedback', '[]')
+    await a.locator('#text input').nth(1).fill(alternate.model)
+    await a.click('#text button')
+    await a.getByText('服务配置已保存').waitFor()
+    assert.equal(await a.inputValue('#picture'), '')
+    assert.equal(await a.inputValue('#feedback'), '')
+    console.log('stale model target rejected, previous attachments cleared OK')
+    await a.selectOption('#voiceProvider', 'compatible')
+    await a.locator('#voice input').first().fill(process.env.TEST_MODEL_URL)
+    await a.locator('#voice summary').click()
+    await a.check('#option_streaming')
+    await a.check('#option_prefetch')
+    await a.fill('#favorites', 'demo1\ndemo2')
+    await a.click('#voice button')
+    await a.waitForFunction(
+      async () =>
+        (await (await fetch('/api/settings')).json()).current.voice.streaming,
+    )
+    await a.click('[data-page=studio]')
+    await a.click('#say')
+    await a
+      .waitForFunction(
+        () => document.getElementById('phase').textContent === '播出中',
+        null,
+        { timeout: 7000 },
+      )
+      .catch(async (e) => {
+        console.log(
+          'playback',
+          (await api('state')).playback,
+          await a.locator('#toast').textContent(),
+        )
+        throw e
+      })
+    assert((await api('state')).playback.streaming)
+    await a.click('#pause')
+    await a.getByText('已暂停', { exact: true }).waitFor()
+    const paused = (await api('state')).playback.position
+    assert.equal(
+      (await fetch(process.env.TEST_MODEL_URL + '/release')).status,
+      204,
+    )
+    assert.equal((await api('state')).playback.position, paused)
+    await a.click('#pause')
+    await a.getByText('播出中', { exact: true }).waitFor()
+    await a.waitForFunction(
+      () => document.getElementById('phase').textContent === '空闲',
+    )
+    console.log(
+      'local picture, schema and playback before end of audio stream OK',
+    )
+    await a.click('#inspector summary')
+    await a.selectOption('#instance', 'timer')
+    await a.click('#duplicate')
+    await a.fill('#sceneName', '放松时间')
+    await api(
+      'settings/scenes',
+      { layouts: { 另一个场景: { items: [] } } },
+      'PUT',
+    )
+    await a.click('#storeScene')
+    await a.getByText(/场景库刚刚有变动/).waitFor()
+    assert.equal(await a.locator('.widget.timer').count(), 2)
+    await a.click('#storeScene')
+    await a.waitForFunction(
+      () => document.getElementById('sceneList').value === '放松时间',
+    )
+    await a.click('#undo')
+    assert.equal(await a.locator('.widget.timer').count(), 1)
+    assert.equal(await a.locator('#sceneList option').count(), 2)
+    await a.click('#loadScene')
+    assert.equal(await a.locator('.widget.timer').count(), 2)
+    assert.equal(await l.locator('.widget.timer').count(), 1)
+    await a.selectOption('#instance', 'chat')
+    await a.fill('#widgetLabel', '午后茶话会')
+    await a.locator('#widgetLabel').blur()
+    await a.click('#save')
+    await r.getByText('午后茶话会').waitFor()
+    await a.waitForFunction(async () =>
+      (await (await fetch('/api/state')).json()).tools.some(
+        (t) => t.name === 'ui.timer_2.start',
+      ),
+    )
+    await call('ui.timer_2.start', { seconds: 47 })
+    await r.locator('[data-instance=timer_2]').getByText('00:47').waitFor()
+    assert.notEqual(
+      await r.locator('[data-instance=timer] .value').textContent(),
+      '00:47',
+    )
+    await a.click('[data-page=tools]')
+    await a.selectOption('#tool', 'system.time')
+    await a.click('#toolRules summary')
+    await a.selectOption('#access', 'disabled')
+    await a.click('#applyPolicy')
+    await a.waitForFunction(() => document.getElementById('call').disabled)
+    await assert.rejects(() => call('system.time'))
+    await a.selectOption('#access', 'manual')
+    await a.click('#applyPolicy')
+    await a.waitForFunction(() => !document.getElementById('call').disabled)
+    assert((await call('system.time')).result.local)
+    assert.equal(
+      await a.locator('#proposalTool option[value="system.time"]').count(),
+      0,
+    )
+    console.log('scenes, independent timer instances and tool permissions OK')
     await a.click('[data-page=studio]')
     await a.setViewportSize({ width: 375, height: 812 })
     await a.screenshot({ path: 'var/mobile.png', fullPage: true })

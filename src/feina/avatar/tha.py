@@ -1,10 +1,10 @@
 """THA3 Separable FP16 driver. See docs/LICENSE-avatar and docs/LICENSE-ezvtuber."""
 
 from collections import OrderedDict
-from io import BytesIO
 from math import sin, tau
 
 from . import Pose
+from .png import encode_frame
 
 
 def parameters(p: Pose):
@@ -79,6 +79,7 @@ class THA:
         self.model = load("merge")
         self.device = self.model.get_providers()[0]
         self.cache = OrderedDict()
+        self.hits = 0
         self.static = {
             "combiner_image_prepared": prepared,
             "combiner_eyebrow_background_layer": bg,
@@ -87,11 +88,10 @@ class THA:
         }
 
     def render(self, pose):
-        from PIL import Image
-
         v = parameters(pose)
         key = v.tobytes()
         if key in self.cache:
+            self.hits += 1
             self.cache.move_to_end(key)
             return self.cache[key]
         v = v[None, :]
@@ -106,10 +106,7 @@ class THA:
                 "editor_rotation_pose": rotation,
             },
         )[0]
-        image = Image.frombytes("RGBA", (512, 512), raw.tobytes(), "raw", "BGRA")
-        stream = BytesIO()
-        image.save(stream, format="PNG", compress_level=1)
-        self.cache[key] = stream.getvalue()
+        self.cache[key] = encode_frame(raw)
         if len(self.cache) > 96:
             self.cache.popitem(last=False)
         return self.cache[key]

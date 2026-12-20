@@ -1,3 +1,5 @@
+import logging
+
 import httpx
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -58,6 +60,7 @@ class LocalOnly:
 
 
 async def failed(request, exc):
+    logging.getLogger(__name__).warning("request_failed %s %s", request.method, type(exc).__name__)
     if isinstance(exc, (RequestValidationError, ValidationError)):
         error = exc.errors()[0]
         message = f"{'.'.join(map(str, error['loc']))} {error['msg']}"

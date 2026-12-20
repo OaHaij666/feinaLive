@@ -17,7 +17,7 @@ class Progress(Record):
 
 
 class Declaration(Record):
-    name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,32}\.[a-z][a-z0-9_]{0,32}$")
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,35}\.[a-z][a-z0-9_]{0,32}$")
     description: str = Field(max_length=160)
     parameters: dict
 
@@ -79,7 +79,7 @@ def install(app, studio, role):
                 if kind == "progress":
                     studio.audio.report(**Progress.model_validate(body).model_dump())
                 if kind == "tools":
-                    if not isinstance(body, list) or len(body) > 64:
+                    if not isinstance(body, list) or len(body) > 128:
                         raise ValueError("工具声明过多")
                     studio.ui.register([Declaration.model_validate(t) for t in body])
                 if kind == "result":

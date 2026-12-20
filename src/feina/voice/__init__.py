@@ -1,22 +1,41 @@
 import asyncio
 import sys
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from functools import partial
 from typing import Protocol
+
+from pydantic import Field, model_validator
 
 from feina.config import Route
 from feina.config.catalog import Preset
 
-from . import chinese, local, protocols
+from . import chinese, local, protocols, streaming
+from .audio import media_type as media_type
+
+STREAMING = {"openai", "compatible", "eleven", "doubao"}
+
+type Audio = tuple[bytes, str] | AsyncIterator[streaming.Chunk]
 
 
 class Synthesizer(Protocol):
-    def bind(self) -> Callable[[str], Awaitable[tuple[bytes, str]]]: ...
+    def bind(self) -> Callable[[str], Awaitable[Audio]]: ...
 
     async def synthesize(self, text: str) -> tuple[bytes, str]: ...
 
 
 class VoiceRoute(Route):
+    streaming: bool = False
+    prefetch: bool = False
+    favorites: list[str] = Field(default_factory=list, max_length=32)
+
+    @model_validator(mode="after")
+    def check_options(self):
+        if self.streaming and self.provider not in STREAMING:
+            raise ValueError("所选语音服务没有流式适配器")
+        if any(not v or len(v) > 128 for v in self.favorites):
+            raise ValueError("音色名称无效")
+        return self
+
     provider: str = "sapi" if sys.platform == "win32" else "tone"
 
 
@@ -78,14 +97,6 @@ PROTOCOLS = {
 }
 
 
-def media_type(data):
-    if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
-        return "audio/wav"
-    if data.startswith(b"ID3") or (len(data) > 2 and data[0] == 255 and data[1] & 224 == 224):
-        return "audio/mpeg"
-    raise ValueError("无法识别音频，请使用 WAV 或 MP3")
-
-
 class Speech:
     def __init__(self, client, route, catalog):
         self.client = client
@@ -95,7 +106,26 @@ class Speech:
 
     def bind(self):
         # Pin the destination and voice, but never retain the credential in a queue.
-        return partial(self._synthesize, self.route().model_copy())
+        route = self.route().model_copy()
+        return partial(self._bound, route)
+
+    async def _bound(self, route, text):
+        if route.streaming:
+            return self.stream(route, text)
+        return await self._synthesize(route, text)
+
+    async def stream(self, route, text):
+        if route.provider not in STREAMING:
+            raise ValueError("当前服务不支持流式语音")
+        _, key = self.catalog.resolve(route)
+        size = marks = 0
+        async with self.limit:
+            async for chunk in streaming.stream(self.client, route, key, text):
+                size += len(chunk.data)
+                marks += len(chunk.marks)
+                if size > 32 * 1024 * 1024 or marks > 16000:
+                    raise ValueError("语音流过大")
+                yield chunk
 
     async def synthesize(self, text):
         return await self._synthesize(self.route(), text)
@@ -104,4 +134,6 @@ class Speech:
         fn, key = self.catalog.resolve(r)
         async with self.limit:
             data = await fn(self.client, r, key, text)
+        if len(data) > 32 * 1024 * 1024:
+            raise ValueError("语音过大")
         return data, media_type(data)

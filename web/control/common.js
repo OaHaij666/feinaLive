@@ -14,8 +14,12 @@ export async function api(path, body, method = body == null ? 'GET' : 'POST') {
     headers: raw || body == null ? {} : { 'Content-Type': 'application/json' },
     body: raw ? body : body == null ? undefined : JSON.stringify(body),
   })
-  if (!res.ok)
-    throw Error((await res.json().catch(() => ({}))).error || '操作失败')
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}))
+    const error = Error(detail.error || '操作失败')
+    if (res.status === 409) error.current = detail.current
+    throw error
+  }
   if (res.headers.get('Content-Type')?.startsWith('audio/')) return res.blob()
   return res.json()
 }
@@ -33,6 +37,9 @@ export function action(fn) {
       if (b) delete b.dataset.busy
     }
   }
+}
+export function replaceIfCurrent(key, expected, value) {
+  return api('settings/' + key, { expected, value }, 'PATCH')
 }
 export function put(key, data) {
   return api('settings/' + key, data, 'PUT')

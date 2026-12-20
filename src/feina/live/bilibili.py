@@ -21,6 +21,24 @@ def normalize(packet):
             return None
         cmd = "INTERACT_WORD"
     user = d.get("uname") or "观众"
+    if cmd == "LIKE_INFO_V3_CLICK":
+        return Message(
+            kind="like", user=user, text="点赞了直播间", event_id=str(d.get("id_str") or "")
+        )
+    if cmd == "SUPER_CHAT_MESSAGE":
+        return Message(
+            kind="chat",
+            user=d.get("user_info", {}).get("uname") or user,
+            text=d["message"][:500],
+            event_id="sc-" + str(d["id"]) if d.get("id") else "",
+        )
+    if cmd == "GUARD_BUY":
+        return Message(
+            kind="gift",
+            user=d.get("username") or user,
+            text=f"{d.get('gift_name') or '大航海'} × {d.get('num', 1)}",
+            event_id=str(d.get("order_id") or ""),
+        )
     if cmd == "SEND_GIFT":
         return Message(
             kind="gift",
@@ -42,7 +60,7 @@ async def bilibili(room, emit, status):
     client = LiveDanmaku(int(room), max_retry=2)
 
     async def receive(packet):
-        with suppress(KeyError, TypeError, ValueError, IndexError):
+        with suppress(KeyError, TypeError, ValueError, IndexError, AttributeError):
             if event := normalize(packet):
                 emit(event)
 
@@ -50,7 +68,15 @@ async def bilibili(room, emit, status):
         status("已连接")
 
     client.on("VERIFICATION_SUCCESSFUL")(ready)
-    for name in ("DANMU_MSG", "SEND_GIFT", "INTERACT_WORD", "INTERACT_WORD_V2"):
+    for name in (
+        "DANMU_MSG",
+        "SEND_GIFT",
+        "INTERACT_WORD",
+        "INTERACT_WORD_V2",
+        "LIKE_INFO_V3_CLICK",
+        "SUPER_CHAT_MESSAGE",
+        "GUARD_BUY",
+    ):
         client.on(name)(receive)
     try:
         await client.connect()

@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections import deque
 from typing import Literal
 from uuid import uuid4
@@ -91,7 +92,7 @@ class Session:
         while self.active and self.active["id"] == sid:
             try:
                 await source(room, lambda m: self.accept(sid, m), state)
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.getLogger(__name__).warning("connector_retry %s", type(exc).__name__)
             state("连接中断，5 秒后重试")
             await asyncio.sleep(5)

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import shutil
@@ -5,17 +6,56 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
+
+import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 
 
 class Model(BaseHTTPRequestHandler):
+    release = Event()
+
+    def do_GET(self):
+        if self.path != "/v1/release" or self.release.is_set():
+            self.send_error(409)
+            return
+        self.release.set()
+        self.send_response(204)
+        self.end_headers()
+
     def do_POST(self):
         prompt = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/v1/audio/speech":
+            # MPEG-2 Layer III, 24 kHz mono, 64 kbit/s silence, zero spectral coefficients.
+            frame = bytes.fromhex("fff384c4000000034800000000").ljust(192, b"\0")
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.end_headers()
+            self.wfile.write(frame * 120)
+            self.wfile.flush()
+            if not self.release.wait(timeout=12):
+                self.release.set()
+                return
+            try:
+                self.wfile.write(frame * 96)
+            except OSError:
+                pass
+            return
+        if prompt.get("response_format"):
+            assert prompt["messages"][-1]["content"][-1]["image_url"]["url"].startswith(
+                "data:image/png;base64,"
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(
+                json.dumps({"choices": [{"message": {"content": '{"ok":true}'}}]}).encode()
+            )
+            return
         if (
             self.path != "/v1/chat/completions"
             or "小飞娜" not in prompt["messages"][0]["content"]
@@ -63,39 +103,56 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-port = 19384
-with tempfile.TemporaryDirectory() as folder:
-    shutil.copytree(ROOT / "var/tha", Path(folder) / "tha")
-    model = ThreadingHTTPServer(("127.0.0.1", 0), Model)
-    Thread(target=model.serve_forever, daemon=True).start()
-    proc = subprocess.Popen(
-        [sys.executable, "-X", "utf8", "run.py", "--base-port", str(port), "--data", folder],
-        cwd=ROOT,
-    )
-    try:
-        for _ in range(120):
-            if proc.poll() is not None:
-                raise RuntimeError("Server exited")
+async def exercise(data, model):
+    from feina.hosting.diagnostics import diagnostics
+    from feina.hosting.server import serve
+
+    port = 19384
+    with diagnostics(data):
+        server = asyncio.create_task(serve(ROOT, data, port))
+        try:
+            async with httpx.AsyncClient(trust_env=False, timeout=1) as client:
+                for _ in range(120):
+                    if server.done():
+                        server.result()
+                        raise RuntimeError("Server exited")
+                    try:
+                        response = await client.get(f"http://127.0.0.1:{port}/api/state")
+                        response.raise_for_status()
+                        break
+                    except httpx.TransportError:
+                        await asyncio.sleep(0.2)
+                else:
+                    raise RuntimeError("Server unavailable")
+            await asyncio.to_thread(
+                subprocess.run,
+                ["node", "tests/check.cjs"],
+                cwd=ROOT,
+                env={
+                    **os.environ,
+                    "FEINA_TEST_PORT": str(port),
+                    "TEST_MODEL_URL": f"http://127.0.0.1:{model.server_port}/v1",
+                },
+                check=True,
+                timeout=115,
+            )
+        finally:
+            server.cancel()
             try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=1):
-                    break
-            except OSError:
-                time.sleep(0.2)
-        else:
-            raise RuntimeError("Server unavailable")
-        subprocess.run(
-            ["node", "tests/check.cjs"],
-            cwd=ROOT,
-            env={
-                **os.environ,
-                "FEINA_TEST_PORT": str(port),
-                "TEST_MODEL_URL": f"http://127.0.0.1:{model.server_port}/v1",
-            },
-            check=True,
-            timeout=115,
-        )
-    finally:
-        model.shutdown()
-        model.server_close()
-        proc.terminate()
-        proc.wait(timeout=10)
+                await server
+            except asyncio.CancelledError:
+                pass
+
+
+if __name__ == "__main__":
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        ThreadingHTTPServer(("127.0.0.1", 0), Model) as model,
+    ):
+        shutil.copytree(ROOT / "var/tha", Path(folder) / "tha")
+        Thread(target=model.serve_forever, daemon=True).start()
+        try:
+            loop = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+            asyncio.run(exercise(Path(folder), model), loop_factory=loop)
+        finally:
+            model.shutdown()

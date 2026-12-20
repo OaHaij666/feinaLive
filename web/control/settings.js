@@ -1,3 +1,4 @@
+import { optionsFor } from './provider-options.js'
 import { $, el } from '/shared/net.js'
 import { api, put, choice, fill, notice, action } from './common.js'
 import { setupRehearsal } from './rehearsal.js'
@@ -9,7 +10,7 @@ export const moods = {
   confused: '疑惑',
   surprised: '惊讶',
 }
-function routeForm(kind, saved, options, voices) {
+function routeForm(kind, saved, options, voices, changed) {
   const form = el('form', 'panel stack')
   form.id = kind
   form.append(el('h2', '', kind === 'text' ? '语言模型' : '语音合成'))
@@ -35,6 +36,7 @@ function routeForm(kind, saved, options, voices) {
   key.autocomplete = 'new-password'
   system.add(new Option('跟随系统', ''))
   for (const name of voices) system.add(new Option(name, name))
+  const advanced = optionsFor(form, kind, voice)
   const hint = el('p', '')
   form.append(hint, el('button', 'main', '保存配置'))
   $('routes').append(form)
@@ -58,6 +60,7 @@ function routeForm(kind, saved, options, voices) {
     model.parentElement.hidden = !o.model && !o.model_hint
     voice.parentElement.hidden = !o.voice
     system.parentElement.hidden = provider.value !== 'sapi'
+    advanced.load(provider.value, v)
     hint.textContent =
       o.protocol === 'none'
         ? '未启用时仍可手动输入文本送播。'
@@ -70,28 +73,51 @@ function routeForm(kind, saved, options, voices) {
   load()
   form.onsubmit = action(async () => {
     const record = {
+      ...advanced.save(),
       provider: provider.value,
       url: url.value,
       model: model.value,
       voice: provider.value === 'sapi' ? system.value : voice.value,
     }
     if (key.value) record.secret = key.value
-    await put(kind, record)
-    saved = (await api('settings')).current[kind]
+    const next = await put(kind, record)
+    if (key.value) next.has_key = true
+    else if (saved.provider === next.provider && saved.url === next.url)
+      next.has_key = saved.has_key
+    else next.has_key = (await api('settings')).current[kind].has_key
+    if (['provider', 'url', 'model'].some((k) => next[k] !== saved[k]))
+      changed?.()
+    saved = next
     load()
     notice('服务配置已保存')
   })
+  return () => {
+    if (
+      provider.value !== saved.provider ||
+      url.value.trim() !== saved.url ||
+      model.value.trim() !== saved.model ||
+      key.value
+    )
+      throw Error('请先保存模型配置，再进行生成测试')
+    return { provider: saved.provider, url: saved.url, model: saved.model }
+  }
 }
 export function setup(config, go) {
   const { current, presets, voices } = config
-  for (const k of ['text', 'voice'])
-    routeForm(k, current[k], presets[k], voices)
+  const rehearsal = setupRehearsal(() => target())
+  const target = routeForm(
+    'text',
+    current.text,
+    presets.text,
+    voices,
+    rehearsal.reset,
+  )
+  routeForm('voice', current.voice, presets.voice, voices)
   for (const k of ['name', 'prompt']) $(k).value = current.profile[k]
   $('profile').onclick = action(async () => {
     await put('profile', { name: $('name').value, prompt: $('prompt').value })
     notice('角色已保存')
   })
-  setupRehearsal()
   $('transfer').onclick = () => {
     if ($('answer').textContent.length > 800)
       return notice('回复超过单次送播的 800 字上限，请分段使用', true)
@@ -120,6 +146,7 @@ export function setup(config, go) {
     $(k)[k === 'blink' ? 'checked' : 'value'] = v
   $('appearance').onsubmit = action(async () => {
     await put('avatar', {
+      fps: +$('fps').value,
       scale: +$('scale').value,
       driver: $('driver').value,
       rest: $('rest').value,

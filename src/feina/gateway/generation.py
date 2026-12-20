@@ -6,14 +6,18 @@ import httpx
 from fastapi.responses import StreamingResponse
 from pydantic import Field
 
-from feina.config import Record
+from feina.config import Record, Route
 from feina.studio.rehearsal import prepare
-from feina.text import Message, Reply
+from feina.text import Message, Picture, Reply, ToolResult
 
 
 class Prompt(Record):
+    target: Route | None = None
     text: str = Field(min_length=1, max_length=5000)
     history: list[Message] = Field(default_factory=list, max_length=16)
+    picture: Picture | None = None
+    output_schema: dict | None = None
+    results: list[ToolResult] = Field(default_factory=list, max_length=32)
     tools: list[str] = Field(default_factory=list, max_length=32)
 
 
@@ -27,7 +31,11 @@ async def stream_reply(model, request):
         async with aclosing(model.stream(request)) as stream:
             async for event in stream:
                 if isinstance(event, Reply):
-                    yield packet(done=True, calls=[asdict(c) for c in event.calls])
+                    yield packet(
+                        done=True,
+                        calls=[asdict(c) for c in event.calls],
+                        structured=event.structured,
+                    )
                     return
                 yield packet(delta=event)
         yield packet(error="模型输出流提前结束")
@@ -43,14 +51,31 @@ async def stream_reply(model, request):
 
 def install(app, studio):
     def request(body):
+        if body.target is not None:
+            saved = studio.settings.store["text"]
+            if (body.target.provider, body.target.url, body.target.model) != (
+                saved.provider,
+                saved.url,
+                saved.model,
+            ):
+                raise ValueError("模型配置已在其他窗口变更，请刷新并确认后再发送")
         return prepare(
-            studio.settings.store["profile"], body.text, body.history, body.tools, studio.tools
+            studio.settings.store["profile"],
+            body.text,
+            body.history,
+            body.tools,
+            studio.tools,
+            picture=body.picture,
+            output_schema=body.output_schema,
+            results=tuple(body.results),
         )
 
     @app.post("/api/generate")
     async def generate(body: Prompt):
         reply = await studio.model.complete(request(body))
         result = {"text": reply.text}
+        if body.output_schema:
+            result["structured"] = reply.structured
         if body.tools:
             result["calls"] = [asdict(c) for c in reply.calls]
         return result

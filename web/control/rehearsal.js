@@ -38,10 +38,25 @@ async function generate(body, signal, streaming) {
   }
 }
 
-export function setupRehearsal() {
+async function attachment(file) {
+  if (!file) return undefined
+  if (file.size > 4 * 1024 * 1024) throw Error('图片不能超过 4 MiB')
+  const data = await new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result.split(',')[1])
+    reader.onerror = () => reject(Error('图片读取失败'))
+    reader.readAsDataURL(file)
+  })
+  return { mime: file.type, data }
+}
+export function setupRehearsal(destination) {
+  $('clearPicture').onclick = () => {
+    $('picture').value = ''
+  }
   let request
   $('cancelGeneration').onclick = () => request?.abort()
   $('generate').onclick = action(async () => {
+    const target = destination()
     const text = $('question').value.trim()
     if (!text) throw Error('请输入测试内容')
     const tool = $('proposalTool').value
@@ -54,8 +69,20 @@ export function setupRehearsal() {
     status.textContent = '正在生成…'
     request = new AbortController()
     try {
+      const output_schema = $('schema').value.trim()
+        ? JSON.parse($('schema').value)
+        : undefined
+      const results = JSON.parse($('feedback').value.trim() || '[]')
+      const picture = await attachment($('picture').files[0])
       const calls = await generate(
-        { text, tools: tool ? [tool] : [] },
+        {
+          target,
+          text,
+          tools: tool ? [tool] : [],
+          picture,
+          output_schema,
+          results,
+        },
         request.signal,
         $('streaming').checked,
       )
@@ -63,7 +90,8 @@ export function setupRehearsal() {
       if (calls.length)
         $('proposals').textContent = JSON.stringify(calls, null, 2)
       status.textContent = calls.length ? '工具提议 · 尚未执行' : '生成完成'
-      $('transfer').hidden = !$('answer').textContent.trim() || calls.length > 0
+      $('transfer').hidden =
+        !!output_schema || !$('answer').textContent.trim() || calls.length > 0
     } catch (error) {
       status.textContent = request.signal.aborted ? '已取消生成' : '生成未完成'
       if (!request.signal.aborted) throw error
@@ -73,4 +101,13 @@ export function setupRehearsal() {
       $('cancelGeneration').hidden = true
     }
   })
+  return {
+    reset() {
+      request?.abort()
+      $('picture').value = $('feedback').value = ''
+      $('answer').replaceChildren()
+      $('proposals').replaceChildren()
+      $('generationStatus').hidden = $('transfer').hidden = true
+    },
+  }
 }

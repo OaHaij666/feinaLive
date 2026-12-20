@@ -27,7 +27,7 @@ class Screens:
         value = body.get("value")
         if (
             isinstance(kind, str)
-            and len(kind) <= 32
+            and len(kind) <= 36
             and isinstance(value, str)
             and len(value) <= 256
         ):

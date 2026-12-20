@@ -38,6 +38,12 @@ class Settings:
             },
         )
 
+    async def compare_and_update(self, key, expected, value):
+        # The store is owned by one event loop. No await before store.replace.
+        if self.store[key].model_dump() != expected:
+            return None
+        return await self.update(key, value)
+
     async def update(self, key, body):
         if key not in self.store.schemas:
             raise ValueError("未知配置项")
@@ -60,7 +66,7 @@ class Settings:
             raise ValueError("未注册的渲染器")
         saved = self.store.replace(key, record.model_dump()).model_dump()
         if key == "layout":
-            self.screens.prune({item.kind for item in record.items or []})
+            self.screens.prune({item.key for item in record.items or []})
             self.screens.cast("layout", saved)
         if key == "mcp":
             await self.mcp.replace(record.servers)

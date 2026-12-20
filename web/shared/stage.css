@@ -180,6 +180,12 @@
   border-radius: 1.36cqw 1.36cqw 0.35cqw 0.35cqw;
   text-shadow: 0 0.11cqw 0.23cqw #2557b27a;
 }
+.chat .badge span,
+.track small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .chat .badge:before,
 .chat .badge:after {
   content: '';

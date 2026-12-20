@@ -1,13 +1,15 @@
 """Sequence synthesis at the application boundary. Playback owns the audio clock."""
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from feina.playout import Playback
+from feina.playout import Buffer, Playback
+from feina.voice import Audio, media_type
 
-type Synthesize = Callable[[str], Awaitable[tuple[bytes, str]]]
+type Synthesize = Callable[[str], Awaitable[Audio]]
 
 
 @dataclass(frozen=True)
@@ -21,11 +23,20 @@ class Line:
 class Broadcast:
     limit = 20
 
-    def __init__(self, audio: Playback, bind: Callable[[], Synthesize], require_player, publish):
+    def __init__(
+        self,
+        audio: Playback,
+        bind: Callable[[], Synthesize],
+        require_player,
+        publish,
+        prefetch=lambda: False,
+    ):
         self.audio = audio
         self.bind = bind
         self.require_player = require_player
         self.publish = publish
+        self.prefetch = prefetch
+        self.ready = None
         self.pending: list[Line] = []
         self.task: asyncio.Task | None = None
         self.workers: set[asyncio.Task] = set()
@@ -38,6 +49,7 @@ class Broadcast:
             items=[dict(id=line.id, text=line.text[:64], mood=line.mood) for line in self.pending],
             preparing=self.preparing.id if self.preparing else None,
             error=self.error,
+            ready=self.ready[0].id if self.ready else None,
         )
 
     def _notify(self):
@@ -49,7 +61,20 @@ class Broadcast:
         self._advance()
 
     def _advance(self):
-        if self.pending and self.task is None and self.audio.clip is None:
+        if self.ready and self.audio.clip is None and not self.task:
+            line, data, mime = self.ready
+            self.ready = None
+            self.pending.pop(0)
+            if isinstance(data, Buffer) and data.failed:
+                self.error = "预合成音频中断，已跳过"
+            else:
+                self.audio.start(line.text, data, mime, line.mood, utterance_id=line.id)
+        if (
+            self.pending
+            and self.task is None
+            and self.ready is None
+            and (self.audio.clip is None or self.prefetch())
+        ):
             self._launch(self.pending[0], queued=True)
         self._notify()
 
@@ -62,22 +87,49 @@ class Broadcast:
         return task
 
     async def _prepare(self, line, queued):
+        buffer = None
         try:
             async with asyncio.timeout(80):
-                data, mime = await line.synthesize(line.text)
+                result = await line.synthesize(line.text)
+                if isinstance(result, tuple):
+                    data, mime = result
+                else:
+                    buffer = data = Buffer()
+                    buffer.worker = asyncio.create_task(
+                        buffer.pump(result, self.audio.stream_failed)
+                    )
+                    self.workers.add(buffer.worker)
+                    buffer.worker.add_done_callback(self.workers.discard)
+                    await buffer.ready()
+                    mime = media_type(buffer.data[:12])
+                    if mime == "audio/wav":
+                        # Browser decoding of an open-ended WAV response is inconsistent.
+                        await buffer.worker
+                        if buffer.failed:
+                            raise ValueError("音频流已中断")
+                        data = bytes(buffer.data)
             # A cancelled provider may still finish an in-flight native operation.
             if self.task is not asyncio.current_task():
                 return None
             self.require_player()
-            return self.audio.start(line.text, data, mime, line.mood, utterance_id=line.id)
-        except Exception:
+            if queued and self.audio.clip:
+                self.ready = (line, data, mime)
+                buffer = None
+                return line.id
+            identifier = self.audio.start(line.text, data, mime, line.mood, utterance_id=line.id)
+            buffer = None
+            return identifier
+        except Exception as exc:
+            logging.getLogger(__name__).warning("speech_failed %s", type(exc).__name__)
             if not queued:
                 raise
             if self.task is asyncio.current_task():
                 self.error = f"已跳过合成失败的播报「{line.text[:20]}」"
         finally:
+            if buffer:
+                buffer.close()
             if self.task is asyncio.current_task():
-                if queued:
+                if queued and not self.ready:
                     self.pending.pop(0)
                 self.preparing = self.task = None
                 self._advance()
@@ -122,11 +174,19 @@ class Broadcast:
             raise ValueError("该条播报已离开队列")
         if line is self.preparing:
             self._cancel()
+        if self.ready and self.ready[0] is line:
+            self._discard_ready()
         self.pending.remove(line)
         self._advance()
 
+    def _discard_ready(self):
+        if self.ready and isinstance(self.ready[1], Buffer):
+            self.ready[1].close()
+        self.ready = None
+
     def stop(self):
         self._cancel()
+        self._discard_ready()
         self.pending.clear()
         self.error = ""
         self.audio.stop()

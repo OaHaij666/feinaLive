@@ -412,7 +412,7 @@
     font-size: 11px;
   }
 }
-@container (max-width:310px) {
+@container (max-width:400px) {
   .transport i,
   .transport button:before {
     display: none;
@@ -456,9 +456,68 @@
   color: #ac3760;
   margin-top: 9px;
 }
-@container (max-width:400px) {
-  .transport i,
-  .transport button:before {
-    display: none;
-  }
+.options {
+  font-size: 13px;
+  color: var(--muted);
+  min-width: 0;
+}
+.options summary {
+  font-weight: 600;
+  color: #39649c;
+  cursor: pointer;
+  padding: 6px 0;
+}
+.options summary:hover {
+  color: var(--blue);
+}
+.options[open] > div {
+  background: #f5f9ff;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 4px 0 10px;
+  gap: 12px;
+}
+.options .line > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.options select {
+  max-width: 100%;
+}
+.options input.grow {
+  min-width: 120px;
+}
+#inspector {
+  margin: 0 0 7px;
+}
+#inspector button {
+  font-size: 13px;
+  padding: 7px 10px;
+}
+#properties label {
+  min-width: 110px;
+}
+#audit {
+  list-style: none;
+  padding: 0;
+  max-height: 230px;
+  overflow: auto;
+}
+#audit li {
+  padding-block: 7px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#audit b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+#running {
+  margin-left: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
 }

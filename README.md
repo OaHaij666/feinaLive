@@ -2,6 +2,8 @@
 
 本机数字人直播工作台。管理端、HTML 叠加层和透明数字人分别运行，游戏画面由 OBS 直接捕获。当前版本可手动排练和播出，尚未接入 Agent Core 与 Memory。
 
+外围模块的公共接口见 [外围契约](docs/contracts.md)，模块职责、依赖方向和迭代验收规则见 [开发规则](docs/development.md)。
+
 ## 运行
 
 Windows 首次安装可在已安装 uv 的电脑上双击 `setup.cmd`。选择 L 安装轻量立绘版，或 T 安装 THA3 并下载校验权重。安装完双击 `start.cmd`。首次启动缺少权重会选用轻量立绘。已有配置会保留，后续安装 THA3 后可在「语音与形象」切换。首次下载需要联网。
@@ -80,3 +82,5 @@ uv pip check
 ```
 
 不设置 `FEINA_TEST_THA` 时跳过真实模型测试。完整浏览器测试需要 Windows、系统音色、THA3、Edge、Node 和可被 `require` 解析的 Playwright。执行 `.venv/Scripts/python.exe -X utf8 tests/browser.py`，使用临时数据目录、本地模型协议替身和 19384–19386 端口。执行前确保测试端口空闲。测试截图写入 `var/`。
+
+\n

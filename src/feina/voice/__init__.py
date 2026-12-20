@@ -1,6 +1,7 @@
 import asyncio
 import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import replace
 from functools import partial
 from typing import Protocol
 
@@ -75,6 +76,10 @@ PRESETS = {
         "JBFqnCBsd6RMkjVDRZzb",
     ),
 }
+
+for _name, _option in tuple(PRESETS.items()):
+    if _name in STREAMING:
+        PRESETS[_name] = replace(_option, features=("stream",))
 
 
 async def windows(client, r, key, text):

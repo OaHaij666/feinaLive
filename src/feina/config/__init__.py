@@ -52,7 +52,16 @@ class Store:
     def __getitem__(self, key):
         return self._items[key]
 
+    def keys(self):
+        return tuple(self.schemas)
+
+    def snapshot(self):
+        """Return a JSON-safe copy suitable for conditional updates and diagnostics."""
+        return {k: v.model_dump(mode="json") for k, v in self._items.items()}
+
     def replace(self, key, data):
+        if key not in self.schemas:
+            raise KeyError(key)
         record = self.schemas[key].model_validate(data)
         items = {**self._items, key: record}
         temp = self.path.with_suffix(".tmp")
@@ -67,6 +76,12 @@ class Store:
         temp.replace(self.path)
         self._items = items
         return record
+
+    def compare_and_replace(self, key, expected, data):
+        """Replace one record only when the caller still owns its last snapshot."""
+        if self[key].model_dump(mode="json") != expected:
+            return None
+        return self.replace(key, data)
 
 
 class Vault:

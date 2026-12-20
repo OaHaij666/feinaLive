@@ -14,6 +14,7 @@ class Preset:
     needs_key: bool = True
     capabilities: tuple[str, ...] = ()
     model_hint: str = ""
+    features: tuple[str, ...] = ()
 
 
 class Credentials(Protocol):
@@ -40,7 +41,25 @@ class Catalog:
             raise ValueError("请填写音色 ID")
         if not option.url and route.url:
             raise ValueError("本地实现不接受远程地址")
+        if option.protocol not in self.implementations:
+            raise ValueError("服务适配器未注册")
         return option
+
+    def describe(self):
+        return {
+            key: {
+                "name": option.name,
+                "protocol": option.protocol,
+                "url": option.url,
+                "model": option.model,
+                "voice": option.voice,
+                "needs_key": option.needs_key,
+                "capabilities": option.capabilities,
+                "model_hint": option.model_hint,
+                "features": option.features,
+            }
+            for key, option in self.options.items()
+        }
 
     def resolve(self, route: Route):
         option = self.validate(route)

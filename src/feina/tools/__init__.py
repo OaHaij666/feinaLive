@@ -36,12 +36,19 @@ class Registry:
     def remove(self, group):
         self._groups.pop(group, None)
 
-    def describe(self, *, include_restricted=False):
+    def groups(self):
+        return {group: len(tools) for group, tools in self._groups.items()}
+
+    def names(self):
+        return tuple(sorted(name for group in self._groups.values() for name in group))
+
+    def describe(self, *, include_restricted=False, group=None):
         rules = self.execution.settings()
+        groups = {group: self._groups.get(group, {})} if group is not None else self._groups
         return [
             dict(name=name, description=t.description, schema=t.schema)
-            for group in self._groups.values()
-            for name, t in group.items()
+            for tools in groups.values()
+            for name, t in tools.items()
             if include_restricted or rules.get(name).access == "enabled"
         ]
 
@@ -61,4 +68,5 @@ class Registry:
             active=dict(self.execution.active),
             recent=list(self.execution.recent),
             rules=self.execution.settings().model_dump(),
+            groups=self.groups(),
         )

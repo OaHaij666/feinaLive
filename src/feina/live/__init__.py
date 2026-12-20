@@ -1,12 +1,17 @@
+from __future__ import annotations
+
 import asyncio
 import logging
 from collections import deque
+from collections.abc import Callable
 from typing import Literal
 from uuid import uuid4
 
 from pydantic import Field
 
 from feina.config import Record
+
+from .protocols import ConnectorMap
 
 
 class Room(Record):
@@ -22,10 +27,10 @@ class Message(Record):
 
 
 class Session:
-    def __init__(self, send, connectors):
+    def __init__(self, send: Callable[[str, dict], None], connectors: ConnectorMap):
         self.send = send
         self.connectors = connectors
-        self.task = None
+        self.task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
         self.active = None
         self.history = deque(maxlen=60)
@@ -82,6 +87,9 @@ class Session:
                     self.task = asyncio.create_task(self._listen(source, room.room, sid))
             self.send("session", self.state())
             return self.active
+
+    async def close(self):
+        await self.switch()
 
     async def _listen(self, source, room, sid):
         def state(value):

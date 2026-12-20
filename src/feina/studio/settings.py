@@ -1,5 +1,5 @@
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 from feina.avatar.stage import Stage
 from feina.config import Store
@@ -32,10 +32,7 @@ class Settings:
         return dict(
             current=result,
             voices=voices,
-            presets={
-                k: {name: asdict(opt) for name, opt in catalog.options.items()}
-                for k, catalog in self.catalogs.items()
-            },
+            presets={k: catalog.describe() for k, catalog in self.catalogs.items()},
         )
 
     async def compare_and_update(self, key, expected, value):

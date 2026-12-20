@@ -44,6 +44,9 @@ class Connections:
         self.status = {}
         self.lock = asyncio.Lock()
 
+    def snapshot(self):
+        return dict(self.status)
+
     async def replace(self, servers):
         async with self.lock:
             for task in self.workers.values():
@@ -53,6 +56,9 @@ class Connections:
             self.workers = {
                 name: asyncio.create_task(self.watch(name, url)) for name, url in servers.items()
             }
+
+    async def close(self):
+        await self.replace({})
 
     async def watch(self, name, url):
         group = "mcp." + name

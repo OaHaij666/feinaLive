@@ -62,7 +62,7 @@ def controls(app, s):
             playback=s.audio.state(),
             queue=s.broadcast.state(),
             avatar=s.stage.status(),
-            mcp=s.mcp.status,
+            mcp=s.mcp.snapshot(),
             tools=s.tools.describe(include_restricted=True),
             execution=s.tools.status(),
             tracks=s.library.list(),

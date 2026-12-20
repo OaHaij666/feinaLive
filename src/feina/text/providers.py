@@ -38,6 +38,10 @@ _OPTIONS = {
 
 CAPABILITIES = ("多轮文本", "流式输出", "工具提议", "图片", "结构化输出", "工具结果")
 PRESETS = {
-    name: replace(option, capabilities=CAPABILITIES) if option.url else option
+    name: replace(
+        option,
+        capabilities=CAPABILITIES,
+        features=("stream", "tools", "vision", "structured", "tool_results") if option.url else (),
+    )
     for name, option in _OPTIONS.items()
 }

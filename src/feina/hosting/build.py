@@ -91,5 +91,5 @@ async def build(root, data, ports):
             for worker in workers:
                 worker.cancel()
             await asyncio.gather(*workers, return_exceptions=True)
-            await studio.mcp.replace({})
-            await room.switch()
+            await studio.mcp.close()
+            await room.close()

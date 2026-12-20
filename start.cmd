@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
-  echo Run uv sync --locked --extra tha first.
+  echo Run setup.cmd first.
   pause
   exit /b 1
 )

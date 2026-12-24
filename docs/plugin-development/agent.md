@@ -21,10 +21,10 @@ started -> step -> tools -> step -> completed
 | 插件 | 需要 | 提供 |
 | --- | --- | --- |
 | `HarnessPlugin` | `Loop` | `Harness` 会话工厂 |
-| `DefaultLoopPlugin` | `Model`、`ToolCalls` | `Loop` 默认决策循环 |
+| `DefaultLoopPlugin` | `Model`、`ToolCalls` | `Loop` 默认决策循环与 `LoopBuilder` 会话装配工厂 |
 | `TextModelPlugin` | `text.Generator`、`Registry` | `Model` 文本协议适配 |
 
-同一个 Kernel 内每种服务只能有一个提供者。下面的代码用于已经加载 `TextPlugin` 和 `ToolsPlugin` 及其依赖的宿主。默认工作台没有启用自动任务。模型可以调用目录中允许自动执行的工具，装配前应先检查工具权限。
+同一个 Kernel 内每种服务只能有一个提供者。下面的代码用于已经加载 `TextPlugin` 和 `ToolsPlugin` 及其依赖的宿主。工作台已加载这些插件，只有用户启动活动后才运行任务。独立宿主可按下例装配，现有工作台无需再次加载。模型可以调用目录中允许自动执行的工具，装配前应先检查工具权限。
 
 ```python
 from feina.contracts.agent import Harness
@@ -32,9 +32,12 @@ from feina.plugins.agent import DefaultLoopPlugin, HarnessPlugin
 from feina.plugins.agent_text import TextModelPlugin
 
 
-async def ask(kernel, question):
+async def install(kernel):
     for plugin in (TextModelPlugin, DefaultLoopPlugin, HarnessPlugin):
         await kernel.load(plugin)
+
+
+async def ask(kernel, question):
     session = kernel.require(Harness).open(system="简洁回答。")
     try:
         return await session.followup(question)
@@ -42,7 +45,7 @@ async def ask(kernel, question):
         await session.close()
 ```
 
-每个宿主只加载一次插件。重复提问可以复用会话。换模型提供者时实现 `Model.decide(prompt)`。换整个循环时卸载 `agent-loop`，再加载一个提供 `Loop` 的插件。依赖恢复后重新获取 `Harness`，旧会话失效。参见[替换测试](../../tests/test_agent.py)。
+每个宿主只加载一次插件。重复提问可以复用会话。换模型提供者时实现 `Model.decide(prompt)`。换整个循环时卸载 `agent-loop`，再加载一个提供 `Loop` 的插件。依赖恢复后重新获取 `Harness`，旧会话失效。工作台中的模型活动还需要 `LoopBuilder`，它负责为每个会话装配受限的模型与工具。参见[替换测试](../../tests/test_agent.py)。
 
 ```python
 from feina.contracts.agent import Loop, Turn

@@ -29,6 +29,23 @@
 {"kind":"gift","user":"夏日汽水","text":"星星 × 3","event_id":"gift-123"}
 ```
 
+## 智能活动接口
+
+下列接口只注册在控制端。`GET /api/state` 的 `scene` 字段也提供活动快照。管理页用启动时返回的 `run` 约束后续操作，避免旧窗口误停新场次。活动结束即释放会话，重新打开管理页不会自动开播。
+
+| 路由 | 请求与结果 |
+| --- | --- |
+| `GET /api/activities` | 场次、角色状态、轮数、最近 80 条台词与战报、可用工具和锁定资源。导演不可用时返回 503 |
+| `POST /api/activities/start` | [Options](../../src/feina/studio/roles.py) 定义 `mode`、`game`、`speak`、`goal`、`host_tools`、`game_tools`、`host_model`、`game_model`、`turns`、`idle_seconds` 和 `game_seconds`。默认 `rehearsal`，仅在 `model` 下接受工具授权 |
+| `POST /api/activities/control` | 传 `run`、`target`（`host` 或 `game`）及 `action`（`start`、`pause`、`resume` 或 `stop`） |
+| `POST /api/activities/message` | 传 `run`、`target` 和最多 500 字的 `text`，送入对应活动 |
+| `POST /api/activities/stop` | 传 `run`，结束整场并返回空闲快照 |
+| `POST /api/activities/confirm` | 传已人工核对的 `resource`，解除结果未知锁，调用方自行决定是否继续 |
+| `GET /api/activities/memory` | 返回当前 `character` 和 `notes` |
+| `POST /api/activities/memory` | 传 `character`、旧值 `expected` 和新值 `notes`。角色或旧值不符时拒绝，空串删除 |
+
+例如向 `/api/activities/start` 提交 `{"mode":"rehearsal","game":true}` 即可离线演示。输入、模型工具回包和会话记录不作为公开字幕广播。表达插件会发布表演动作，主播最终输出可能包含输入的内容。
+
 ## 插件管理接口
 
 仅管理端提供以下接口。直播页和数字人页面不能发起管理操作。`GET /api/state` 的 `platforms` 列出可连接的平台，直播接入停用时为空。
@@ -68,7 +85,7 @@
 
 ## 页面连接与组件
 
-三个端口均使用 `/stream`。工作台与叠加层以 `type` 和 `body` 传递 `init`、`session`、`event`、`layout`、`tracks`、`playback` 和 `mirror`。等待队列 `queue` 限管理端查看，文字截取前 64 字。
+三个端口均使用 `/stream`。工作台与叠加层以 `type` 和 `body` 传递 `init`、`session`、`event`、`layout`、`tracks`、`playback`、`line` 和 `mirror`。`line` 只携带最终字幕 `text`，空字符串清屏。实际播放字幕优先。等待队列 `queue` 限管理端查看，文字截取前 64 字。
 
 只有主叠加层处理 `play`、`pause`、`resume`、`stop`、`invoke` 并提交 `progress`、`tools`、`result`、`mirror`。播放回执含 `id`、`sequence`、`phase`、`position`、`level` 和可选 `duration`。注册组件工具时一次提交完整列表，最多 128 个。数字人连接只读，轻量版收姿态 JSON，THA3 收缩放百分比首字节和透明 PNG。
 

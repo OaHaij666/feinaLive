@@ -89,13 +89,37 @@ flowchart TD
     output --> sync
     output --> broadcast
     voice --> broadcast
+    tools --> actions --> reflexes --> perception
+    activities --> attention --> perception
+    perception --> scene
+    activities --> scene
+    tools --> scene
+    actions --> scene
+    config --> scene
+    screens --> scene
+    config --> memory --> notes[scene-memory]
+    scene --> notes
+    tools --> adapt[agent-text]
+    text --> adapt --> loop[agent-loop]
+    tools --> loop --> harness[agent-harness]
+    harness --> bridge[scene-agent]
+    loop --> bridge
+    adapt --> bridge
+    scene --> bridge
+    scene --> host[host-activity]
+    scene --> game[game-activity]
+    scene --> reactions
+    live --> input[scene-live]
+    scene --> input
+    scene --> speech[scene-broadcast]
+    broadcast --> speech
 ```
 
 例如停用 `avatar` 时，`avatar-tools` 撤回表演工具，`lip-sync` 解除口型回调，播放器和队列继续工作。恢复后会按当前电平重新绑定。停用 `voice` 时，`broadcast` 会停止当前语句并清空队列，恢复后需要重新提交。详细归属见[工作台插件实操](../plugin-development/studio.md)与[决策记录](../decisions/004-studio-activation.md)。
 
-## 后续设计
+## 已装配的活动与认知
 
-通用 [Agent Harness](../plugin-development/agent.md) 可以独立装配，默认循环通过契约调用模型和工具。默认循环允许替换，LangGraph 只属于具体循环实现。活动负责自己的节奏和上下文，主播与游戏由场景导演组合。感知先经过反射，再由注意力决定是否唤醒活动。行动仲裁按资源协调可安全抢占的动作，外部动作超时后锁住资源等待确认。当前 Memory 只保存用户明确写入的角色笔记和有界会话历史。
+通用 [Agent Harness](../plugin-development/agent.md) 可以独立装配，默认循环通过契约调用模型和工具。默认循环允许替换，LangGraph 只属于具体循环实现。活动负责自己的节奏和上下文，主播与游戏由场景导演组合。感知先经过反射，再由注意力决定是否唤醒活动。行动仲裁按资源协调可安全抢占的动作，外部动作超时后锁住资源等待确认。Memory 只保存用户明确写入的角色笔记。每个 Agent 会话在内存中保留有界历史。
 
 ### 活动场景
 
@@ -103,7 +127,7 @@ flowchart TD
 flowchart TB
     World[直播与游戏信号] --> Perception[Perception 感知]
     Perception --> Reflex[Reflex 即时反射]
-    Perception --> Attention[Attention 注意力]
+    Reflex -->|未抑制| Attention[Attention 注意力]
     Reflex --> Action[Action 行动仲裁]
     Attention --> Host[主播 Activity]
     Attention --> Game[游戏 Activity]
@@ -114,7 +138,7 @@ flowchart TB
     Game --> Action
     Action --> Tools[MCP / Tools]
     Memory[角色笔记] --> Host
-    Memory --> Game
+    Game -->|定时或等待输入| Game
 ```
 
-主播活动只负责表达、互动和向游戏活动给建议。游戏活动只负责推进当前游戏并报告已确认事实。两者不会共享完整的模型上下文。OBS 仍由用户手动组合三个输出端口。
+主播活动负责表达、互动、建议和授权范围内的活动控制。游戏活动只负责推进当前游戏并报告已确认事实。两者不会共享完整的模型上下文。OBS 仍由用户手动组合三个输出端口。

@@ -1,55 +1,75 @@
 # 活动与认知插件
 
-[文档索引](../README.md) · [Agent Harness](agent.md) · [ADR 007](../decisions/007-activities.md)
+[文档索引](../README.md) · [运行手册](../runtime.md#智能活动) · [Agent Harness](agent.md) · [ADR 007](../decisions/007-activities.md)
 
-## 活动
+## 第一个 Activity
 
-`Activity` 是一个可重复创建的程序。它可以是普通异步程序，也可以在内部拥有一个 Agent Session。活动实例拥有自己的收件箱、节奏、状态和清理流程。
+`Activity` 描述可以反复启动的程序。工厂每次返回全新实例。程序返回 `Next.wait()` 等消息，`Next.after(seconds)` 在指定时间后再次执行，或 `Next.finish()` 释放资源。以下示例在仓库根目录设置 `PYTHONPATH=src` 后即可运行，只需要 Python 3.12 标准库。
 
 ```python
-from feina.contracts.activity import Activity, Next
+import asyncio
+from feina.contracts.activity import Activities, Activity, Next, Notice
+from feina.kernel import Kernel, Plugin
+from feina.plugins.activities import ActivityPlugin
 
 
 class Program:
     async def step(self, messages):
-        # 处理本活动收到的 Notice
-        return Next.after(5)
+        print([m.text for m in messages])
+        return Next.wait()
 
     async def close(self):
         pass
 
 
-activities.register(Activity("research", Program))
-await activities.start("research")
+class Example(Plugin):
+    id = "example"
+    requires = (Activities,)
+
+    async def setup(self, ctx):
+        activities = ctx.require(Activities)
+        ctx.dispose(activities.register(Activity("research", Program, immediate=False)))
+
+
+async def main():
+    async with Kernel() as kernel:
+        await kernel.load(ActivityPlugin)
+        await kernel.load(Example)
+        activities = kernel.require(Activities)
+        await activities.start("research")
+        activities.send("research", Notice("hello"))
+        async with asyncio.timeout(1):
+            while activities.view("research").steps == 0:
+                await asyncio.sleep(0)
+        await kernel.disable("example")
+
+
+asyncio.run(main())
 ```
 
-活动状态为 `running`、`paused`、`finished`、`failed` 或 `stopped`。`pause` 会停止驱动任务并保留程序实例，`resume` 继续同一实例。`stop` 回收程序。切换活动时，新实例创建失败会恢复旧活动。
+每个运行中的活动只有一个驱动任务。`pause` 取消当前步骤并保留实例，`resume` 继续使用该实例。被中断的步骤不会自动重放。`stop` 回收程序，`switch(old, new)` 暂停原活动并启动或恢复另一个活动。目标构造失败时原活动继续运行。活动的 `step` 不应等待自己停用，完成时返回 `Next.finish()`。运行中可用 `view` 读取状态、已完成步数、待处理数、丢弃数和错误类型。
 
-`Notice` 有 `proactive`、`passive`、`steer` 和 `silent` 四种模式。主动消息唤醒活动，被动消息等下一次自然步骤，steer 优先尝试交给当前活动，silent 只表示已经被接收。带 `key` 的消息会合并，过期消息不会进入程序。
+| `Notice.mode` | 投递行为 |
+| --- | --- |
+| `PROACTIVE` | 入队并唤醒。等待中的程序收到一批消息 |
+| `PASSIVE` | 不触发推理，等下次自然步骤 |
+| `STEER` | 忙碌时尝试交给 `program.steer`。未接收则入队唤醒 |
+| `SILENT` | 不向活动投递 |
 
-## Agent 活动
+收件箱最多 32 条，按来源和非空 `key` 合并，清除过期消息，溢出时优先保留高分消息。暂停期间仅排队。用例见[调度测试](../../tests/test_activities.py)。
 
-Agent 活动从 Harness 创建自己的 Session。活动只获得显式允许的工具集合。模型输出工具调用时会再次检查集合，真正执行经过 Action 仲裁和工具注册表的权限、参数、并发和超时检查。
+## 从活动接入 Agent
 
-```text
-Agent Activity
-  ├── private Session
-  ├── private system prompt
-  ├── selected tools
-  ├── activity-specific context
-  └── independent wake-up policy
-```
+[AgentProgram](../../src/feina/activity/agent.py) 用 `LoopBuilder` 和 `Harness.open(loop=...)` 创建私有会话。`Scope` 对模型声明和实际调用分别检查工具范围。活动上下文可以指定模型 ID，复用同一服务的 URL、协议和凭据。真实调用通过 `Actions` 和 `ToolCalls`，仍受注册表的自动权限、参数、并发和超时限制。
 
-主播和游戏目前是两个 Agent Activity。离线排练使用确定性程序，不需要模型或网络。模型模式使用当前 Text 服务，启动时用户指定 `host_tools` 和 `game_tools`。
+[场景插件](../../src/feina/plugins/scene.py) 分开注册主播和游戏策略、平台输入、表情反射、模型、笔记和播出。模型桥卸载时结束模型场景，离线排练可以继续。停用游戏活动只结束本场游戏，停用主播活动结束整场。停用播出桥会撤下场景语句，保留手动队列。后续台词可用字幕显示。每场拥有独立标识，活动按场次和角色寻址。
 
-## 感知、反射和注意力
+[角色策略](../../src/feina/studio/roles.py) 约定模型最终返回 JSON。主播输出 `say`、`mood`，也可提供 `suggest` 和 `activity`。空台词表示沉默。游戏输出 `report`、`delivery`、`event`、`next`。`continue` 按配置继续，`wait` 等候新信号，`finish` 结束。模型可调用工具后再作答。格式不合规会中止对应活动。默认每轮最多 8 步、6 次工具调用，每个活动默认 30 轮。可在[场景测试](../../tests/test_show.py)查看独立会话、真实本地 MCP 和手动控制的交互。
 
-`Perception.publish(signal)` 先让 Reflex 插件评分候选反应。反应有冷却时间，执行失败不会抑制后续注意力。成功的反射可以抑制信号继续唤醒认知活动。没有反射接管时，Attention 插件通过 Hook 选择活动和 Notice 模式。
+## 信号与动作
 
-FeinaLive 场景默认把游戏的 critical 与 defeat 信号映射为一次数字人惊讶表现，再把战报投递给主播活动。表达动作使用现有 `avatar.perform` 工具，因此数字人渲染保持在活动之外。
+`scene-live` 订阅平台连接和模拟房间共同使用的去重入口。`Perception.publish(signal)` 先检查场次、标识和时效，再用 `ReflexPlan` 选择可用的最高分动作。成功执行后进入冷却，只有声明 `suppress=True` 的成功反射能抑制后续投递。`AttentionPlan` 决定将信号送到哪些活动。内置规则会用 `avatar.perform` 表现礼物、关注、遇险和胜负。直播弹幕、礼物、关注可唤醒主播，进场和点赞作为背景。`game-state` 信号只送给本场游戏，游戏向主播另发简短战报。
 
-## 行动仲裁
+`Actions.run` 支持共享、独占、优先级和可安全中断的本地工作。`Actions.invoke` 对已派发的工具等待结果。超时会在本次仲裁服务实例中锁住对应资源，管理页核对后才可解除。手动调用仍由独立的注册表入口处理。服务重启不会恢复内存锁，重启前要自行核对外部状态。参见[资源仲裁与反射测试](../../tests/test_cognition.py)。
 
-每个动作声明一个资源。共享读取可以并发，可安全中断的动作可以被更高优先级动作抢占。已提交的外部工具调用不能伪造取消，超时或未知结果会锁住资源。调用者必须先确认状态，再调用 `confirm(resource)` 解锁。
-
-这套 MVP 没有替模型决定目标，也没有自动生成长期记忆。目标、工具范围和模式都由场景装配与管理页明确提供。
+MVP 使用用户编辑的角色笔记和有界会话历史。笔记按角色名在本机保存，主播在生成时读取。自动提取、跨场总结和向量检索未启用。游戏读取自己的目标和工具反馈，独立于主播笔记。

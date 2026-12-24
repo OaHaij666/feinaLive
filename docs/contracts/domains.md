@@ -17,9 +17,13 @@
 
 每场保留最近 4096 个去重标识和 60 条历史事件。回调必须匹配活动场次。广播时事件带 `id`、`session`。切场清空历史、去重和统计，工作台再停止播报、复位表现和镜像状态。
 
+## 活动与认知
+
+[活动契约](../../src/feina/contracts/activity.py) 定义程序工厂、下一步和私有消息。直播的 `Session.accept` 完成去重后，`scene-live` 订阅统一事件，排练、平台连接器和本机中继共用入口。[认知契约](../../src/feina/contracts/cognition.py) 定义时效、作用域、反射候选、路由和互斥资源。[角色笔记](../../src/feina/contracts/memory.py) 由 `memory` 分区持久化。[导演接口](../../src/feina/contracts/show.py) 限定管理端操作。扩展方式见[活动文档](../plugin-development/activities.md)。
+
 ## 文本生成
 
-[Request 和 Reply](../../src/feina/text/contracts.py) 表示一次显式提交。调用方提供历史、系统指令、工具声明和可选的图片、结构约束、工具结果。消息以用户输入结束，函数名和工具结果标识分别唯一。请求内工具别名在响应时还原。调用方保管多轮历史。
+[Request 和 Reply](../../src/feina/text/contracts.py) 表示一次显式提交。调用方提供历史、系统指令、工具声明和可选的图片、结构约束、工具结果。消息以用户输入结束，函数名和工具结果标识分别唯一。请求内工具别名在响应时还原。调用方保管多轮历史。`batches` 按步骤保存提议与结果，`model_id` 可在当前服务内为单次请求选用其他模型。
 
 `Generator.complete` 返回 `Reply`。`stream` 依次产生文本增量和完整 `Reply`。仅完整回复可提交 `calls` 或 `structured`。中途出错或取消时丢弃未完成的结果。模型适配器仅产生提议，执行另走工具注册表。接入协议和预设分开维护，当前包含 Chat Completions 兼容、Anthropic Messages 和 Gemini。`disabled_features` 可逐项关闭 `stream`、`tools`、`vision`、`structured`。
 

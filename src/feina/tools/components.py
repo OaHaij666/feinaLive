@@ -12,20 +12,39 @@ class ComponentTools:
         self.registry = registry
         self.send = send
         self.pending = {}
+        self.generation = 0
+        self.closed = False
+
+    async def close(self):
+        self.closed = True
+        try:
+            await self.registry.retire("ui")
+        finally:
+            self.detach()
 
     def detach(self):
+        self.generation += 1
         self.registry.remove("ui")
         for future in self.pending.values():
             if not future.done():
                 future.set_exception(ValueError("直播组件已断开"))
 
     def register(self, items):
+        if self.closed:
+            raise RuntimeError("组件工具已关闭")
         self.registry.replace(
             "ui",
-            [Tool(t.name, t.description, t.parameters, partial(self.call, t.name)) for t in items],
+            [
+                Tool(
+                    t.name, t.description, t.parameters, partial(self.call, self.generation, t.name)
+                )
+                for t in items
+            ],
         )
 
-    async def call(self, name, args):
+    async def call(self, generation, name, args):
+        if generation != self.generation:
+            raise ValueError("直播组件已断开")
         token = uuid4().hex
         future = asyncio.get_running_loop().create_future()
         self.pending[token] = future

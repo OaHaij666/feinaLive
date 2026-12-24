@@ -37,7 +37,11 @@ async def open_session(url):
 
 
 class Connections:
-    def __init__(self, registry, opener=open_session):
+    def __init__(self, registry, opener=open_session, *, refresh=15, retry=8):
+        self.refresh = refresh
+        self.retry = retry
+        self.closed = False
+        self.stopping = False
         self.registry = registry
         self.open = opener
         self.workers = {}
@@ -47,18 +51,41 @@ class Connections:
     def snapshot(self):
         return dict(self.status)
 
-    async def replace(self, servers):
-        async with self.lock:
+    async def _stop(self):
+        # Withdraw the whole directory before waiting. A refresh must not publish it again.
+        self.stopping = True
+        try:
+            await self.registry.retire(*("mcp." + name for name in self.workers))
+        finally:
             for task in self.workers.values():
                 task.cancel()
-            await asyncio.gather(*self.workers.values(), return_exceptions=True)
+            if self.workers:
+                done, pending = await asyncio.wait(self.workers.values(), timeout=5)
+                for task in done:
+                    if not task.cancelled():
+                        task.result()
+                if pending:
+                    raise RuntimeError("MCP 连接未退出")
+            self.status.clear()
+        self.workers.clear()
+        self.stopping = False
+
+    async def replace(self, servers):
+        async with self.lock:
+            if self.closed:
+                raise RuntimeError("MCP 服务已关闭")
+            await self._stop()
+            if self.closed:
+                return
             self.status = {name: "连接中" for name in servers}
             self.workers = {
                 name: asyncio.create_task(self.watch(name, url)) for name, url in servers.items()
             }
 
     async def close(self):
-        await self.replace({})
+        self.closed = True
+        async with self.lock:
+            await self._stop()
 
     async def watch(self, name, url):
         group = "mcp." + name
@@ -90,12 +117,17 @@ class Connections:
                                 cursor = result.nextCursor
                                 if not cursor:
                                     break
+                        if self.stopping:
+                            # Keep the session alive for dispatched calls until _stop cancels us.
+                            await asyncio.Future()
                         self.registry.replace(group, tools)
                         self.status[name] = f"已连接 · {len(tools)} 个工具"
-                        await asyncio.sleep(15)
+                        await asyncio.sleep(self.refresh)
             except Exception as exc:
                 logging.getLogger(__name__).warning("mcp_retry %s", type(exc).__name__)
                 self.status[name] = "离线，稍后重连"
             finally:
                 self.registry.remove(group)
-            await asyncio.sleep(8)
+            if self.stopping:
+                return
+            await asyncio.sleep(self.retry)

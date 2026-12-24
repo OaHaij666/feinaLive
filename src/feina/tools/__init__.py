@@ -16,11 +16,16 @@ class Tool:
 
 
 class Registry:
-    def __init__(self, settings=Rules):
+    def __init__(self, settings=Rules, *, allow=None, completed=None):
+        self.allow = allow
+        self.completed = completed
+        self.closed = False
         self.execution = Execution(settings)
         self._groups = {}
 
     def replace(self, group, tools):
+        if self.closed:
+            raise RuntimeError("工具目录已关闭")
         validated = {}
         for tool in tools:
             try:
@@ -35,6 +40,16 @@ class Registry:
 
     def remove(self, group):
         self._groups.pop(group, None)
+
+    async def retire(self, *groups):
+        for group in groups:
+            self.remove(group)
+        await self.execution.drain(groups)
+
+    async def close(self):
+        self.closed = True
+        self._groups.clear()
+        await self.execution.drain()
 
     def groups(self):
         return {group: len(tools) for group, tools in self._groups.items()}
@@ -52,16 +67,26 @@ class Registry:
             if include_restricted or rules.get(name).access == "enabled"
         ]
 
-    def _resolve(self, name, args):
-        tool = next((g[name] for g in self._groups.values() if name in g), None)
-        if not tool:
-            raise ValueError("工具不可用，请刷新目录")
-        if not Draft202012Validator(tool.schema).is_valid(args):
-            raise ValueError("参数不符合工具声明")
-        return tool
-
     async def invoke(self, name, args, *, manual=False):
-        return await self.execution.run(name, self._resolve, args, manual)
+        if self.closed:
+            raise ValueError("工具目录已关闭")
+        group = next((k for k, tools in self._groups.items() if name in tools), None)
+        candidate = self._groups.get(group, {}).get(name)
+        if self.allow and not await self.allow(name, manual):
+            raise PermissionError("工具调用被策略拒绝")
+
+        def resolve(key, arguments):
+            # Never redirect a request across a disconnect or replacement during a guard.
+            if not candidate or self._groups.get(group, {}).get(key) is not candidate:
+                raise ValueError("工具不可用，请刷新目录")
+            if not Draft202012Validator(candidate.schema).is_valid(arguments):
+                raise ValueError("参数不符合工具声明")
+            return group, candidate
+
+        result = await self.execution.run(name, resolve, args, manual)
+        if self.completed and not self.closed:
+            await self.completed(name)
+        return result
 
     def status(self):
         return dict(

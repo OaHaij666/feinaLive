@@ -1,30 +1,20 @@
-"""Exercise production tools in a separate kernel without changing the Studio bootstrap."""
+"""Run the built-in plugin definitions against local MCP, with test-only policy and audit."""
 
 import asyncio
 import unittest
 from contextlib import asynccontextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
-from feina.contracts.tools import BeforeToolExecution, ToolExecuted, ToolRequest
-from feina.kernel import Context, Kernel, Plugin, State
-from feina.tools import Registry, Tool
+from feina.config import Store
+from feina.contracts.tools import BeforeToolExecution, ToolCalls, ToolExecuted, ToolRequest
+from feina.kernel import Kernel, Plugin, State
+from feina.plugins.base import Configuration, environment, schemas_for
+from feina.plugins.tools import MCPPlugin, SystemTools, ToolsPlugin
+from feina.tools import Registry
 from feina.tools.mcp import Connections, open_session
-from feina.tools.policy import Rule, Rules
 from tests.mcp_fixture import echo_server
-
-
-class CheckedCalls:
-    """Test assembly. The underlying Registry always applies its own execution rules."""
-
-    def __init__(self, ctx: Context, registry: Registry):
-        self.ctx = ctx
-        self.registry = registry
-
-    async def invoke(self, name, args, *, manual=False):
-        if not await self.ctx.check(BeforeToolExecution, ToolRequest(name, manual)):
-            raise PermissionError("plugin policy denied")
-        result = await self.registry.invoke(name, args, manual=manual)
-        await self.ctx.emit(ToolExecuted(name))
-        return result
 
 
 class AuditLog(list[ToolExecuted]):
@@ -51,38 +41,26 @@ class PolicyPlugin(Plugin):
         return request.manual or not request.name.startswith("mcp.")
 
 
-class ToolsPlugin(Plugin):
-    id = "tools"
-    provides = (Registry, CheckedCalls)
-    rules = Rules
+async def configure(kernel, base, url, opener, *, disabled=False):
+    class Connection(MCPPlugin):
+        pass
 
-    async def setup(self, ctx):
-        async def ping(args):
-            return "pong"
-
-        registry = Registry(self.rules)
-        registry.replace("system", [Tool("ping", "ping", {"type": "object"}, ping)])
-        ctx.dispose(lambda: registry.remove("system"))
-        ctx.provide(Registry, registry)
-        ctx.provide(CheckedCalls, CheckedCalls(ctx, registry))
-
-
-def connection_plugin(url, opener):
-    class MCPPlugin(Plugin):
-        id = "mcp"
-        requires = (Registry,)
-        provides = (Connections,)
-
-        async def setup(self, ctx):
-            connections = Connections(ctx.require(Registry), opener=opener)
-            ctx.dispose(connections.close)
-            await connections.replace({"game": url})
-            ctx.provide(Connections, connections)
-
-    return MCPPlugin
+    Connection.opener = staticmethod(opener)
+    await kernel.load(Configuration)
+    await kernel.load(environment(base, base, {}, schemas_for([ToolsPlugin, MCPPlugin])))
+    store = kernel.require(Store)
+    store.replace("mcp", {"servers": {"game": url}})
+    if disabled:
+        store.replace("tools", {"overrides": {"system.time": {"access": "disabled"}}})
+    await kernel.load(Connection)
+    await kernel.load(SystemTools)
+    await kernel.load(ToolsPlugin)
 
 
 class KernelIntegration(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.base = Path(self.enterContext(TemporaryDirectory()))
+
     async def test_reload_mcp_over_local_http(self):
         active = set()
 
@@ -104,14 +82,13 @@ class KernelIntegration(unittest.IsolatedAsyncioTestCase):
             self.assertIn("received OK", str(result))
 
         async with echo_server() as url, asyncio.timeout(20), Kernel() as kernel:
-            await kernel.load(connection_plugin(url, track))
-            await kernel.load(ToolsPlugin)
+            await configure(kernel, self.base, url, track)
             first = kernel.require(Registry)
             await check_ready(first)
             await kernel.disable("mcp")
             self.assertFalse(active)
-            self.assertEqual(first.names(), ("system.ping",))
-            self.assertEqual(await first.invoke("system.ping", {}), "pong")
+            self.assertEqual(first.names(), ("system.time",))
+            self.assertIn("local", await first.invoke("system.time", {}))
             await kernel.enable("mcp")
             await check_ready(first)
             await kernel.disable("tools")
@@ -126,18 +103,12 @@ class KernelIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(active)
 
     async def test_mcp_consumes_policy_before_execution_and_audits_only_success(self):
-        class RestrictedTools(ToolsPlugin):
-            @staticmethod
-            def rules():
-                return Rules(overrides={"system.ping": Rule(access="disabled")})
-
         async with echo_server() as url, asyncio.timeout(20), Kernel() as kernel:
-            await kernel.load(RestrictedTools)
-            await kernel.load(connection_plugin(url, open_session))
+            await configure(kernel, self.base, url, open_session, disabled=True)
             await kernel.load(AuditPlugin)
             await kernel.load(PolicyPlugin)
             directory = kernel.require(Registry)
-            invoke = kernel.require(CheckedCalls).invoke
+            invoke = kernel.require(ToolCalls).invoke
             audit = kernel.require(AuditLog)
             name = "mcp.game.echo"
             while name not in directory.names():
@@ -147,7 +118,7 @@ class KernelIntegration(unittest.IsolatedAsyncioTestCase):
                 await invoke(name, {"value": "blocked"})
             self.assertEqual(directory.status()["recent"], [])
             with self.assertRaises(ValueError):
-                await invoke("system.ping", {}, manual=True)
+                await invoke("system.time", {}, manual=True)
             with self.assertRaises(ValueError):
                 await invoke(name, {}, manual=True)
             self.assertEqual(audit, [])
@@ -178,13 +149,109 @@ class KernelIntegration(unittest.IsolatedAsyncioTestCase):
             yield
 
         async with asyncio.timeout(2), Kernel() as kernel:
-            await kernel.load(ToolsPlugin)
             with self.assertLogs("feina.tools.mcp", level="WARNING"):
-                await kernel.load(connection_plugin("http://127.0.0.1/mcp", offline))
+                await configure(kernel, self.base, "http://127.0.0.1/mcp", offline)
                 await failed.wait()
             self.assertIs(kernel.status("mcp").state, State.ACTIVE)
-            self.assertEqual(kernel.require(Registry).names(), ("system.ping",))
+            self.assertEqual(kernel.require(Registry).names(), ("system.time",))
             connections = kernel.require(Connections)
             self.assertIn("离线", connections.snapshot()["game"])
             await kernel.unload("mcp")
             self.assertEqual(connections.snapshot(), {})
+
+    async def test_disconnect_retry_never_replays_or_duplicates(self):
+        opened = calls = active = 0
+        disconnect, offline, reconnect = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+        class Session:
+            async def list_tools(self, cursor):
+                if opened == 1 and disconnect.is_set():
+                    raise OSError("lost")
+                tool = SimpleNamespace(name="echo", description="echo", inputSchema={})
+                return SimpleNamespace(tools=[tool], nextCursor=None)
+
+            async def call_tool(self, tool, arguments):
+                nonlocal calls
+                calls += 1
+                return SimpleNamespace(isError=False, model_dump=lambda **kw: {"reply": calls})
+
+        @asynccontextmanager
+        async def connect(url):
+            nonlocal opened, active
+            opened += 1
+            if opened == 2:
+                offline.set()
+                await reconnect.wait()
+            active += 1
+            try:
+                yield Session()
+            finally:
+                active -= 1
+
+        async def ready():
+            while not registry.names():
+                await asyncio.sleep(0.005)
+            self.assertEqual(registry.groups(), {"mcp.game": 1})
+            self.assertEqual(active, 1)
+
+        registry = Registry()
+        group = Connections(registry, connect, refresh=0.02, retry=0.01)
+        async with asyncio.timeout(3):
+            try:
+                await group.replace({"game": "http://127.0.0.1/mcp"})
+                await ready()
+                await registry.invoke("mcp.game.echo", {})
+                disconnect.set()
+                await offline.wait()
+                self.assertFalse(registry.names())
+                self.assertEqual(active, 0)
+                reconnect.set()
+                await ready()
+                self.assertEqual(calls, 1)
+                self.assertEqual(len(group.workers), 1)
+            finally:
+                await group.close()
+            self.assertEqual(active, 0)
+            with self.assertRaises(RuntimeError):
+                await group.replace({})
+
+    async def test_stop_unpublishes_then_waits_for_in_flight_mcp(self):
+        started, finish = asyncio.Event(), asyncio.Event()
+        sent = []
+
+        class Remote:
+            async def list_tools(self, cursor):
+                tool = SimpleNamespace(name="echo", description="echo", inputSchema={})
+                return SimpleNamespace(tools=[tool], nextCursor=None)
+
+            async def call_tool(self, tool, arguments):
+                started.set()
+                sent.append(tool)
+                await finish.wait()
+                return SimpleNamespace(isError=False, model_dump=lambda **kw: {"ok": True})
+
+        @asynccontextmanager
+        async def connect(url):
+            yield Remote()
+
+        async with asyncio.timeout(3), Kernel() as kernel:
+            await configure(kernel, self.base, "http://127.0.0.1/mcp", connect)
+            registry = kernel.require(Registry)
+            await kernel.load(AuditPlugin)
+            name = "mcp.game.echo"
+            while name not in registry.names():
+                await asyncio.sleep(0)
+            call = asyncio.create_task(registry.invoke(name, {}))
+            await started.wait()
+            stop = asyncio.create_task(kernel.disable("mcp"))
+            while name in registry.names():
+                await asyncio.sleep(0)
+            self.assertFalse(stop.done())
+            with self.assertRaises(ValueError):
+                await registry.invoke(name, {})
+            finish.set()
+            await stop
+            self.assertEqual(await call, {"ok": True})
+            self.assertEqual(kernel.require(AuditLog), [ToolExecuted(name)])
+            await kernel.enable("mcp")
+            self.assertEqual(sent, ["echo"])

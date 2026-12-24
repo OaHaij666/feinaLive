@@ -21,6 +21,15 @@ class Screens:
         self.players = []
         self.desks = set()
         self.values = {}
+        self.declarations = ()
+        self.on_result = None
+        self.on_detach = None
+
+    def close(self):
+        for peer in (*self.desks, *self.players):
+            while not peer.queue.empty():
+                peer.queue.get_nowait()
+            peer.queue.put_nowait(None)
 
     def mirror(self, body):
         kind = body.get("kind")
@@ -77,6 +86,9 @@ class Screens:
                 self.players.remove(peer)
                 if primary:
                     self.values.clear()
+                    self.declarations = ()
+                    if self.on_detach:
+                        self.on_detach()
                     on_release()
                     if self.owner:
                         self.owner.send("init", init(True))

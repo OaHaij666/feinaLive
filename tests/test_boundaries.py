@@ -12,6 +12,7 @@ class Boundaries(unittest.TestCase):
         allowed = {k: {"config"} for k in features}
         allowed.update(
             kernel=set(),
+            contracts={"kernel"},
             config=set(),
             studio=features | {"config"},
             gateway=features | {"config", "studio"},
@@ -35,7 +36,7 @@ class Boundaries(unittest.TestCase):
                 else:
                     continue
                 for name in names:
-                    if domain == "kernel" and not name.startswith("feina."):
+                    if domain in {"kernel", "contracts"} and not name.startswith("feina."):
                         self.assertIn(name.split(".")[0], sys.stdlib_module_names, path)
                     if domain in features:
                         self.assertNotIn(

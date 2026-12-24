@@ -43,6 +43,13 @@ def checks(data):
         result["settings"] = True
     except (ImportError, AttributeError, ValueError, OSError):
         result["settings"] = False
+    try:
+        from feina.hosting.selection import Selection, read
+
+        Selection.parse(read(data / "plugins.json"))
+        result["plugins"] = True
+    except (ImportError, ValueError, OSError, RecursionError):
+        result["plugins"] = False
     optional = {"onnxruntime": bool(find_spec("onnxruntime")), "numpy": bool(find_spec("numpy"))}
     for name, (_, _, sha) in FILES.items():
         try:

@@ -5,49 +5,23 @@ from dataclasses import dataclass
 
 from feina.gateway.apps import Applications, offline
 from feina.kernel import Context, Kernel, Plugin
-from feina.plugins.base import Configuration, CredentialsPlugin, Workspace, environment, schemas_for
+from feina.plugins.base import Workspace, environment
 from feina.plugins.models import TextPlugin, VoicePlugin
-from feina.plugins.production import (
-    AvatarPlugin,
-    BroadcastPlugin,
-    LibraryPlugin,
-    LipSync,
-    LivePlugin,
-    PlayoutPlugin,
-    ScreensPlugin,
-)
-from feina.plugins.tools import AvatarTools, ComponentPlugin, MCPPlugin, SystemTools, ToolsPlugin
 from feina.studio.runtime import Studio
 
-BUILTINS = (
-    Configuration,
-    CredentialsPlugin,
-    ScreensPlugin,
-    LibraryPlugin,
-    ToolsPlugin,
-    SystemTools,
-    ComponentPlugin,
-    MCPPlugin,
-    TextPlugin,
-    VoicePlugin,
-    LivePlugin,
-    AvatarPlugin,
-    AvatarTools,
-    PlayoutPlugin,
-    LipSync,
-    BroadcastPlugin,
-)
-SCHEMAS = schemas_for((Studio, *BUILTINS))
+from .catalog import BUILTINS as BUILTINS
+from .catalog import SCHEMAS as SCHEMAS
+from .management import Management
 
 
-def gateway(studio):
+def gateway(studio, management):
     class GatewayPlugin(Plugin):
         id = "gateway"
         requires = (Workspace,)
         provides = (Applications,)
 
         async def setup(self, ctx: Context):
-            apps = Applications(ctx.require(Workspace).root, studio)
+            apps = Applications(ctx.require(Workspace).root, studio, management)
             ctx.dispose(apps.close)
             ctx.provide(Applications, apps)
 
@@ -71,25 +45,18 @@ class Application:
 
 
 @asynccontextmanager
-async def assemble(root, data, ports):
+async def assemble(root, data, ports, *, recover=True):
     async with Kernel() as kernel:
-        await kernel.load(environment(root, data, ports, SCHEMAS))
+        management = Management(kernel, data)
         studio = Studio(
             kernel.require,
             dict(ports),
             {plugin.options.kind: plugin.options for plugin in (TextPlugin, VoicePlugin)},
             VoicePlugin.list_voices,
         )
-        for plugin in (*BUILTINS, gateway(studio)):
-            try:
-                await kernel.load(plugin)
-            except ExceptionGroup as errors:
-                # Preserve the CLI's specific, redacted configuration diagnostics.
-                if len(errors.exceptions) == 1 and isinstance(
-                    errors.exceptions[0], (ValueError, OSError)
-                ):
-                    raise errors.exceptions[0] from None
-                raise
+        await management.start(
+            environment(root, data, ports, SCHEMAS), gateway(studio, management), recover=recover
+        )
         yield Application(kernel, studio)
 
 

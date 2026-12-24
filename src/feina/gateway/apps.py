@@ -14,9 +14,9 @@ async def offline(scope, receive, send):
 
 
 class Applications:
-    def __init__(self, root, studio):
+    def __init__(self, root, studio, management):
         self.closing = asyncio.Event()
-        self.roles = {role: create(role, root, studio) for role in studio.ports}
+        self.roles = {role: create(role, root, studio, management) for role in studio.ports}
         for app in self.roles.values():
             app.state.closing = self.closing
         self.requests = 0

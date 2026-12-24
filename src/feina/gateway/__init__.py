@@ -11,7 +11,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from feina.studio.services import Unavailable
 from feina.tools.policy import ToolDenied, UnknownOutcome
 
-from . import http, sockets
+from . import http, plugins, sockets
 
 
 class LocalOnly:
@@ -86,7 +86,7 @@ async def failed(request, exc):
     return JSONResponse({"error": message}, 422)
 
 
-def create(role, root, studio):
+def create(role, root, studio, management=None):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(LocalOnly, port=studio.ports[role], role=role, ports=studio.ports)
     for kind in [
@@ -104,6 +104,8 @@ def create(role, root, studio):
         app.add_exception_handler(kind, failed)
     if role == "control":
         http.controls(app, studio)
+        if management is not None:
+            plugins.install(app, management)
     if role == "overlay":
         http.outputs(app, studio)
     sockets.install(app, studio, role)

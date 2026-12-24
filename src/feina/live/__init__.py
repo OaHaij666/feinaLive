@@ -27,7 +27,14 @@ class Message(Record):
 
 
 class Session:
-    def __init__(self, send: Callable[[str, dict], None], connectors: ConnectorMap):
+    def __init__(
+        self,
+        send: Callable[[str, dict], None],
+        connectors: ConnectorMap,
+        *,
+        platforms=("simulated", "bilibili", "douyin"),
+    ):
+        self.platforms = platforms
         self.send = send
         self.connectors = connectors
         self.task: asyncio.Task | None = None
@@ -58,6 +65,8 @@ class Session:
 
     async def switch(self, room=None, *, expected=None):
         async with self._lock:
+            if room and room.platform not in self.platforms:
+                raise ValueError("当前直播插件只接受模拟房间，可在插件管理中切换实现")
             if self.closed and room:
                 raise RuntimeError("直播会话已关闭")
             if expected is not None and (not self.active or self.active["id"] != expected):

@@ -44,10 +44,18 @@ class LivePlugin(Plugin):
     requires = (Screens,)
     provides = (Session,)
 
+    def create(self, send):
+        return Session(send, {"bilibili": bilibili})
+
     async def setup(self, ctx: Context):
-        session = Session(ctx.require(Screens).cast, {"bilibili": bilibili})
+        session = self.create(ctx.require(Screens).cast)
         ctx.dispose(session.close)
         ctx.provide(Session, session)
+
+
+class RehearsalLive(LivePlugin):
+    def create(self, send):
+        return Session(send, {}, platforms=("simulated",))
 
 
 class AvatarPlugin(Plugin):

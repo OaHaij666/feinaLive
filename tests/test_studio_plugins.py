@@ -221,7 +221,7 @@ class StudioPlugins(unittest.IsolatedAsyncioTestCase):
             path = Path(folder)
             (path / "settings.json").write_text(json.dumps({"tools": {"limit": 0}}))
             with self.assertRaises(ValueError):
-                async with assemble(ROOT, path, PORTS):
+                async with assemble(ROOT, path, PORTS, recover=False):
                     self.fail("must reject malformed settings")
 
     async def test_provider_waits_for_an_existing_request_but_rejects_new_calls(self):

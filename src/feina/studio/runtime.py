@@ -65,6 +65,7 @@ class Studio(View):
         return dict(
             ports=self.ports,
             session=room.active if room else None,
+            platforms=list(room.platforms) if room else [],
             screens=len(screens.players) if screens else 0,
             playback=self.playback(),
             queue=self.queue(),

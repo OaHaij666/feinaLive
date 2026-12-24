@@ -3,12 +3,10 @@ import base64
 import io
 import json
 import os
-import socket
 import unittest
 from pathlib import Path
 
 import httpx
-import uvicorn
 from PIL import Image, ImageChops
 
 from feina import text, voice
@@ -16,6 +14,7 @@ from feina.avatar import Pose
 from feina.config.catalog import Catalog
 from feina.tools import Registry
 from feina.tools.mcp import Connections
+from tests.mcp_fixture import echo_server
 
 
 class DummyVault:
@@ -97,38 +96,19 @@ class Providers(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(catalog.resolve.call_args.args[0].provider, "custom")
 
     async def test_mcp_local_http(self):
-        from mcp.server.fastmcp import FastMCP
-
-        local = FastMCP("Rehearsal", stateless_http=True, json_response=True)
-
-        @local.tool()
-        def echo(value: str) -> str:
-            return "received " + value
-
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-            server = uvicorn.Server(
-                uvicorn.Config(local.streamable_http_app(), log_level="error", access_log=False)
-            )
-            task = asyncio.create_task(server.serve(sockets=[sock]))
+        async with echo_server() as url, asyncio.timeout(15):
             registry = Registry()
             group = Connections(registry)
             try:
-                async with asyncio.timeout(15):
-                    while not server.started:
-                        await asyncio.sleep(0.04)
-                    await group.replace({"game": f"http://127.0.0.1:{port}/mcp"})
-                    while not registry.describe():
-                        await asyncio.sleep(0.05)
-                    result = await registry.invoke("mcp.game.echo", {"value": "OK"})
-                    self.assertIn("received OK", str(result))
-                    await group.replace({})
-                    self.assertEqual(registry.describe(), [])
-            finally:
+                await group.replace({"game": url})
+                while not registry.describe():
+                    await asyncio.sleep(0.05)
+                result = await registry.invoke("mcp.game.echo", {"value": "OK"})
+                self.assertIn("received OK", str(result))
                 await group.replace({})
-                server.should_exit = True
-                await task
+                self.assertEqual(registry.describe(), [])
+            finally:
+                await group.close()
 
 
 @unittest.skipUnless(os.getenv("FEINA_TEST_THA") == "1", "requires optional weights")

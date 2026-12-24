@@ -24,6 +24,13 @@ class Function:
 
 
 @dataclass(frozen=True)
+class ToolBatch:
+    results: tuple[ToolResult, ...]
+    text: str = ""
+    after: str = ""
+
+
+@dataclass(frozen=True)
 class Request:
     messages: tuple[Message, ...]
     system: str = ""
@@ -33,9 +40,18 @@ class Request:
     output_schema: dict | None = None
     results: tuple[ToolResult, ...] = ()
 
+    batches: tuple[ToolBatch, ...] = ()
+
+    @property
+    def feedback_batches(self):
+        return (*self.batches, ToolBatch(self.results)) if self.results else self.batches
+
     def __post_init__(self):
         check_schema(self.output_schema)
-        if len({r.id for r in self.results}) != len(self.results):
+        if any(not batch.results for batch in self.batches):
+            raise ValueError("工具批次不能为空")
+        ids = [r.id for batch in self.feedback_batches for r in batch.results]
+        if len(set(ids)) != len(ids):
             raise ValueError("工具结果标识重复")
         if not self.messages or self.messages[-1].role != "user":
             raise ValueError("最后一条消息须来自用户")

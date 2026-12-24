@@ -13,19 +13,27 @@ class Chat(Turn):
                 dict(type="text", text=messages[-1]["content"]),
                 dict(type="image_url", image_url={"url": f"data:{pic.mime};base64,{pic.data}"}),
             ]
-        if req.results:
+        for batch in req.feedback_batches:
             calls = [
                 dict(
                     id=r.id,
                     type="function",
                     function=dict(name=name, arguments=json.dumps(r.arguments, ensure_ascii=False)),
                 )
-                for name, r in self.feedback()
+                for name, r in self.feedback(batch)
             ]
-            messages.append(dict(role="assistant", tool_calls=calls))
-            messages.extend(
-                dict(role="tool", tool_call_id=r.id, content=r.result) for r in req.results
+            messages.append(
+                dict(
+                    role="assistant",
+                    tool_calls=calls,
+                    **({"content": batch.text} if batch.text else {}),
+                )
             )
+            messages.extend(
+                dict(role="tool", tool_call_id=r.id, content=r.result) for r in batch.results
+            )
+            if batch.after:
+                messages.append(dict(role="user", content=batch.after))
         body = dict(model=route.model, messages=messages)
         if req.output_schema:
             body["response_format"] = dict(

@@ -32,9 +32,9 @@ class Turn:
         self.reason = None
         self.parts: list[str] = []
 
-    def feedback(self):
+    def feedback(self, batch):
         aliases = {fn.name: alias for alias, fn in self.functions.items()}
-        for result in self.request.results:
+        for result in batch.results:
             alias = aliases.get(result.name)
             if not alias or not Draft202012Validator(self.functions[alias].parameters).is_valid(
                 result.arguments

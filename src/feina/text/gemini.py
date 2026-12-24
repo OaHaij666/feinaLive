@@ -15,10 +15,10 @@ class Gemini(Turn):
         contents = body["contents"]
         if pic := req.picture:
             contents[-1]["parts"].append(dict(inlineData=dict(mimeType=pic.mime, data=pic.data)))
-        if req.results:
-            calls = []
+        for batch in req.feedback_batches:
+            calls = [{"text": batch.text}] if batch.text else []
             responses = []
-            for alias, r in self.feedback():
+            for alias, r in self.feedback(batch):
                 part = dict(functionCall=dict(name=alias, args=r.arguments, id=r.id))
                 if r.signature:
                     part["thoughtSignature"] = r.signature
@@ -26,6 +26,8 @@ class Gemini(Turn):
                 responses.append(
                     dict(functionResponse=dict(name=alias, id=r.id, response={"result": r.result}))
                 )
+            if batch.after:
+                responses.append({"text": batch.after})
             contents.extend([dict(role="model", parts=calls), dict(role="user", parts=responses)])
         if req.output_schema:
             body["generationConfig"] = dict(

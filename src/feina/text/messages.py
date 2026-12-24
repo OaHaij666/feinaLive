@@ -18,25 +18,29 @@ class Messages(Turn):
                 dict(type="image", source=dict(type="base64", media_type=pic.mime, data=pic.data)),
                 dict(type="text", text=history[-1]["content"]),
             ]
-        if req.results:
+        for batch in req.feedback_batches:
             history.append(
                 dict(
                     role="assistant",
                     content=[
                         dict(type="tool_use", id=r.id, name=n, input=r.arguments)
-                        for n, r in self.feedback()
+                        for n, r in self.feedback(batch)
                     ],
                 )
             )
+            if batch.text:
+                history[-1]["content"].insert(0, dict(type="text", text=batch.text))
             history.append(
                 dict(
                     role="user",
                     content=[
                         dict(type="tool_result", tool_use_id=r.id, content=r.result)
-                        for r in req.results
+                        for r in batch.results
                     ],
                 )
             )
+            if batch.after:
+                history[-1]["content"].append(dict(type="text", text=batch.after))
         if req.output_schema:
             body["output_config"] = {"format": dict(type="json_schema", schema=req.output_schema)}
         if stream:

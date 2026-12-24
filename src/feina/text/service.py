@@ -37,7 +37,7 @@ class Generation:
             raise ValueError("请先选择文本模型")
         required = {
             "stream": stream,
-            "tools": request.tools or request.results,
+            "tools": request.tools or request.feedback_batches,
             "vision": request.picture,
             "structured": request.output_schema,
         }

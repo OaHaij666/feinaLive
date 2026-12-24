@@ -41,6 +41,7 @@ class Request:
     results: tuple[ToolResult, ...] = ()
 
     batches: tuple[ToolBatch, ...] = ()
+    model_id: str = ""
 
     @property
     def feedback_batches(self):

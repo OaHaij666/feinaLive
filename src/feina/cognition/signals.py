@@ -68,7 +68,7 @@ class Pipeline:
         self.seen = OrderedDict()
 
     async def publish(self, signal):
-        key = (signal.source, signal.id)
+        key = (signal.scope, signal.source, signal.id)
         if self.ctx.retiring or signal.expires <= monotonic() or key in self.seen:
             return 0
         self.seen[key] = None

@@ -184,6 +184,17 @@ class Broadcast:
         self.pending.remove(line)
         self._advance()
 
+    def retract(self, identifiers: set[str]):
+        """Withdraw only this producer's lines, leaving manual speech intact."""
+        if self.preparing and self.preparing.id in identifiers:
+            self._cancel()
+        if self.ready and self.ready[0].id in identifiers:
+            self._discard_ready()
+        self.pending[:] = [line for line in self.pending if line.id not in identifiers]
+        if self.audio.clip and self.audio.clip.id in identifiers:
+            self.audio.stop()
+        self._advance()
+
     def _discard_ready(self):
         if self.ready and isinstance(self.ready[1], Buffer):
             self.ready[1].close()

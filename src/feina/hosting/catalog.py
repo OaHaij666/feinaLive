@@ -20,7 +20,16 @@ from feina.plugins.production import (
     RehearsalLive,
     ScreensPlugin,
 )
-from feina.plugins.scene import SceneAgentPlugin, SceneBroadcastPlugin, ScenePlugin
+from feina.plugins.scene import (
+    ExpressionPlugin,
+    GameActivityPlugin,
+    HostActivityPlugin,
+    SceneAgentPlugin,
+    SceneBroadcastPlugin,
+    SceneLivePlugin,
+    SceneMemoryPlugin,
+    ScenePlugin,
+)
 from feina.plugins.tools import AvatarTools, ComponentPlugin, MCPPlugin, SystemTools, ToolsPlugin
 from feina.studio.runtime import Studio
 
@@ -64,7 +73,7 @@ FEATURES = (
     Feature(ActivityPlugin, "活动调度", "智能体", "管理主播、游戏和其他活动的启停、暂停与切换。"),
     Feature(ActionPlugin, "行动仲裁", "智能体", "按资源协调活动与反射动作，未知结果需要人工确认。"),
     Feature(ReflexPlugin, "即时反射", "智能体", "在模型思考前执行高优先级反应并管理冷却。"),
-    Feature(AttentionPlugin, "注意力路由", "智能体", "将过期、重复和不同重要度的信息投递到活动。"),
+    Feature(AttentionPlugin, "注意力路由", "智能体", "按重要程度分配消息，过滤重复或过期的信息。"),
     Feature(PerceptionPlugin, "感知管线", "智能体", "统一接收外部信号，先反射再决定是否唤醒活动。"),
     Feature(
         TextModelPlugin,
@@ -77,6 +86,33 @@ FEATURES = (
     ),
     Feature(HarnessPlugin, "Agent 会话", "智能体", "为活动提供可替换的通用 Agent Harness。"),
     Feature(ScenePlugin, "主播场景导演", "直播互动", "组合主播与游戏活动，处理战报、弹幕和表现。"),
+    Feature(
+        HostActivityPlugin, "主播活动", "智能体", "根据直播动态与战报决定是否发言，停用会结束本场。"
+    ),
+    Feature(
+        GameActivityPlugin,
+        "游戏活动",
+        "智能体",
+        "独立游戏目标、会话与工具范围，停用后主播仍能互动。",
+    ),
+    Feature(
+        ExpressionPlugin,
+        "表情反射",
+        "数字人",
+        "收到礼物或关键战报后直接表现情绪，受表演工具权限控制。",
+    ),
+    Feature(
+        SceneLivePlugin,
+        "活动互动接入",
+        "直播互动",
+        "将当前直播间接收的弹幕、关注与礼物送入感知系统。",
+    ),
+    Feature(
+        SceneMemoryPlugin,
+        "角色笔记接入",
+        "智能体",
+        "读取当前角色的本地笔记，停用后新请求不再附加笔记。",
+    ),
     Feature(SceneAgentPlugin, "场景模型桥", "智能体", "将场景活动连接到可替换 Agent Harness。"),
     Feature(
         SceneBroadcastPlugin, "场景播出桥", "模型与播出", "将场景产生的台词连接到当前播报队列。"

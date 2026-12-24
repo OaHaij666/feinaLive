@@ -35,6 +35,8 @@ class Generation:
     async def _run(self, request, stream, route):
         if route.provider == "disabled":
             raise ValueError("请先选择文本模型")
+        if request.model_id:
+            route = route.model_copy(update={"model": request.model_id})
         required = {
             "stream": stream,
             "tools": request.tools or request.feedback_batches,

@@ -2,6 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from math import isfinite
 from time import monotonic
 from typing import Protocol
 from uuid import uuid4
@@ -22,11 +23,12 @@ class Signal:
     created: float = field(default_factory=monotonic)
     id: str = field(default_factory=lambda: uuid4().hex)
     delivery: Mode | None = None
+    scope: str = ""
 
     def __post_init__(self):
         if not self.source or not self.kind or not self.text.strip() or len(self.text) > 2000:
             raise ValueError("无效信号")
-        if not 0 <= self.importance <= 1 or not 0 < self.ttl <= 3600:
+        if not 0 <= self.importance <= 1 or not 0 < self.ttl <= 3600 or not isfinite(self.created):
             raise ValueError("无效信号时效或权重")
 
     @property

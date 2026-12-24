@@ -44,7 +44,11 @@ class TextModel:
             if prompt.tools is None or t["name"] in prompt.tools
         )
         request = text.Request(
-            tuple(messages), prompt.system, tools, batches=tuple(map(batch, prompt.exchanges))
+            tuple(messages),
+            prompt.system,
+            tools,
+            batches=tuple(map(batch, prompt.exchanges)),
+            model_id=prompt.model_id,
         )
         reply = await self.generator.complete(request)
         return Answer(

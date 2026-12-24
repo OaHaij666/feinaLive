@@ -17,6 +17,12 @@ async def echo_server():
     def echo(value: str) -> str:
         return "received " + value
 
+    async with serve_mcp(local) as url:
+        yield url
+
+
+@asynccontextmanager
+async def serve_mcp(local):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         server = uvicorn.Server(

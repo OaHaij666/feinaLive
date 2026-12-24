@@ -44,6 +44,11 @@ class Session:
         self.history = deque(maxlen=60)
         self.seen = {}
         self.counts = {}
+        self._observers = set()
+
+    def subscribe(self, callback):
+        self._observers.add(callback)
+        return lambda: self._observers.discard(callback)
 
     def state(self):
         return dict(room=self.active, history=list(self.history), counts=self.counts.copy())
@@ -61,6 +66,11 @@ class Session:
         self.history.append(item)
         self.counts[event.kind] = self.counts.get(event.kind, 0) + 1
         self.send("event", dict(item=item, counts=self.counts.copy()))
+        for observer in tuple(self._observers):
+            try:
+                observer(item.copy())
+            except Exception as exc:
+                logging.getLogger(__name__).warning("live_observer_failed %s", type(exc).__name__)
         return True
 
     async def switch(self, room=None, *, expected=None):

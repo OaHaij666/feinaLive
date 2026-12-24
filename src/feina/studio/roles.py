@@ -15,6 +15,8 @@ from feina.contracts.cognition import Signal
 class Options(Record):
     mode: Literal["rehearsal", "model"] = "rehearsal"
     game: bool = False
+    host_model: str = Field(default="", max_length=128)
+    game_model: str = Field(default="", max_length=128)
     speak: bool = False
     goal: str = Field(default="观察局面，自己选择策略并推进游戏。", min_length=1, max_length=500)
     host_tools: list[str] = Field(default_factory=list, max_length=32)
@@ -115,7 +117,9 @@ class Host:
             if value.activity != "none":
                 await show.adjust_game(value.activity)
             if value.suggest:
-                show.activities.send("game", Notice(value.suggest, Mode.STEER, "host"))
+                show.activities.send(
+                    show.run.key("game"), Notice(value.suggest, Mode.STEER, "host")
+                )
         if value.say and show.run:
             await show.say(value.say, value.mood)
         delay = show.options.idle_seconds
@@ -143,6 +147,7 @@ class Game:
                     key=value.event if value.delivery == "passive" else "",
                     ttl=40,
                     delivery=Mode(value.delivery),
+                    scope=show.run.id,
                 )
             )
         if value.next == "finish":

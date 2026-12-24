@@ -45,6 +45,7 @@ class Prompt:
     notes: tuple[str, ...]
     exchanges: tuple[Exchange, ...]
     tools: frozenset[str] | None = None
+    model_id: str = ""
 
 
 @dataclass(frozen=True, slots=True)

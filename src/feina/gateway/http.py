@@ -35,9 +35,27 @@ class Invocation(Record):
     arguments: dict = Field(default_factory=dict)
 
 
-class SceneControl(Record):
-    run: str
-    target: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+class SceneRun(Record):
+    run: str = Field(min_length=1, max_length=64)
+
+
+class SceneMessage(SceneRun):
+    target: Literal["host", "game"]
+    text: str = Field(min_length=1, max_length=500)
+
+
+class NoteEdit(Record):
+    character: str = Field(min_length=1, max_length=32)
+    expected: str = Field(max_length=2000)
+    notes: str = Field(max_length=2000)
+
+
+class Confirmation(Record):
+    resource: str = Field(min_length=1, max_length=128)
+
+
+class SceneControl(SceneRun):
+    target: Literal["host", "game"]
     action: Literal["pause", "resume", "stop", "start"]
 
 
@@ -91,15 +109,35 @@ def controls(app, s):
 
     @app.post("/api/activities/start")
     async def start_activity(body: Options):
-        return await s.start_scene(body)
+        return await s.director.start(body.model_dump())
 
     @app.post("/api/activities/stop")
-    async def stop_activity(body: dict | None = None):
-        return await s.stop_scene((body or {}).get("run"))
+    async def stop_activity(body: SceneRun):
+        return await s.director.stop(body.run)
+
+    @app.post("/api/activities/message")
+    async def message(body: SceneMessage):
+        return s.director.message(body.run, body.target, body.text)
+
+    @app.post("/api/activities/confirm")
+    async def confirm(body: Confirmation):
+        return s.director.confirm(body.resource)
+
+    @app.get("/api/activities/memory")
+    async def notes():
+        character = s.settings.store["profile"].name
+        return {"character": character, "notes": s.memory.recall(character)}
+
+    @app.post("/api/activities/memory")
+    async def edit_notes(body: NoteEdit):
+        if s.settings.store["profile"].name != body.character:
+            raise ValueError("当前角色已切换，请重新读取笔记")
+        s.memory.save(body.character, body.expected, body.notes)
+        return await notes()
 
     @app.post("/api/activities/control")
     async def control_activity(body: SceneControl):
-        return await s.control_scene(body.run, body.target, body.action)
+        return await s.director.control(body.run, body.target, body.action)
 
     @app.post("/api/room")
     async def connect(body: Room):

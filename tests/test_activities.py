@@ -1,5 +1,7 @@
 import asyncio
 import unittest
+from time import monotonic
+from unittest.mock import patch
 
 from feina.contracts.activity import Activities, Activity, Mode, Next, Notice, State
 from feina.kernel import Kernel, Plugin
@@ -46,13 +48,17 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.a.view("one").state, State.PAUSED)
         self.a.send("one", Notice("old", key="s"))
         self.a.send("one", Notice("new", key="s"))
-        self.a.send("one", Notice("expired", ttl=0.001))
-        self.a.send("one", Notice("ignore", mode=Mode.SILENT))
-        await asyncio.sleep(0.01)
-        self.assertEqual(len(self.events), 2)
-        await self.a.resume("one")
-        await until(lambda: len(self.events) == 3)
-        self.assertEqual(self.events[-1], ["new"])
+        now = monotonic()
+        with patch("feina.contracts.activity.monotonic", return_value=now) as clock:
+            self.assertTrue(self.a.send("one", Notice("expired", created=now, ttl=1)))
+            self.a.send("one", Notice("ignore", mode=Mode.SILENT))
+            self.assertEqual(self.a.view("one").pending, 2)
+            clock.return_value = now + 1
+            self.assertEqual(self.a.view("one").pending, 1)
+            await self.a.resume("one")
+            await until(lambda: len(self.events) == 3)
+            self.assertEqual(self.events[-1], ["new"])
+            self.assertEqual(self.a.view("one").dropped, 1)
         self.a.send("one", Notice("note", mode=Mode.PASSIVE))
         await asyncio.sleep(0.01)
         self.assertEqual(len(self.events), 3)

@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import httpx
 
-from feina.hosting.build import assemble
+from feina.hosting.build import BUILTINS, assemble
 from feina.live import Room
 from feina.plugins.tools import MCPPlugin
 from feina.tools.mcp import Connections
@@ -60,7 +60,7 @@ class Management(unittest.IsolatedAsyncioTestCase):
         with patch.object(MCPPlugin, "setup", side_effect=AssertionError("must stay off")) as setup:
             async with self.open() as app:
                 items = by_id(await self.snapshot())
-                self.assertEqual(len(items), 30)
+                self.assertEqual(set(items), {p.id for p in BUILTINS} | {"environment", "gateway"})
                 self.assertEqual(items["mcp"]["state"], "disabled")
                 self.assertEqual(items["broadcast"]["state"], "waiting")
                 self.assertEqual(items["broadcast"]["missing"], ["voice"])

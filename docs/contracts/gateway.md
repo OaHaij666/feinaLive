@@ -1,0 +1,54 @@
+# HTTP 与 WebSocket
+
+[领域契约](domains.md) · [工作台运行手册](../runtime.md)
+
+接口属于当前工作台。`/api/` 只在管理端注册。叠加层单独提供 `GET /audio/{token}` 和 `GET /tracks/{key}`，数字人只输出画面。默认回环地址和端口见[首页](../../README.md)。
+
+## 管理端
+
+| 路由 | 语义 |
+| --- | --- |
+| `GET /api/state` | 端口、场次、播放、队列、形象、MCP、工具、执行记录和曲库 |
+| `GET /api/settings` | 公开配置、音色与预设，凭据只返回是否存在 |
+| `PUT /api/settings/{key}` | 无条件替换一个配置分区 |
+| `PATCH /api/settings/{key}` | 对 `layout`、`scenes`、`tools` 提交完整的 `expected` 和 `value`，冲突返回 409 及 `current` |
+| `POST /api/room` | 用 `platform` 与 `room` 创建场次，取得 `id` |
+| `DELETE /api/room/{sid}` | 仅关闭匹配的场次 |
+| `POST /api/room/{sid}/events` | 以统一消息格式提交模拟事件或已授权的本机抖音中继事件，返回 `accepted` |
+| `POST /api/preview` | 试听文本，返回音频和 `X-Audio-Bytes`。可解析的 WAV 另返回时长、采样率和声道信息 |
+| `POST /api/say`、`POST /api/queue` | `text` 长度 1 至 800，`mood` 可选。立即送播或入队，后者返回 202 和语句 `id` |
+| `DELETE /api/queue/{id}` | 移除待播项 |
+| `POST /api/control` | `action` 为 `pause`、`resume`、`stop` 或 `volume`，音量取 0 至 1 |
+| `POST /api/perform` | 与 `avatar.perform` 使用相同的 `Cue` |
+| `POST /api/invoke/{name}` | 显式调用，参数放入 `arguments` 对象 |
+| `POST /api/tracks`、`DELETE /api/tracks/{key}` | 使用 multipart `file` 上传有权使用的 WAV 或 MP3，或按键移除 |
+
+直播平台值包括 `simulated`、`bilibili`、`douyin`。B 站使用公开连接器和数字房间号。抖音采集由外部中继负责。以下事件可提交给模拟场次，重复提交相同标识可检查去重。
+
+```json
+{"kind":"gift","user":"夏日汽水","text":"星星 × 3","event_id":"gift-123"}
+```
+
+## 模型排练
+
+[生成接口](../../src/feina/gateway/generation.py) 共用一套输入。`POST /api/generate` 返回完整 JSON。`POST /api/generate/stream` 返回逐行 JSON，`delta` 为临时文本，只有 `done: true` 表示完成。消费方收到 `error` 或提前断流时，丢弃未完成提议。
+
+```json
+{
+  "text": "距离开播还有多久？",
+  "history": [{"role":"user","text":"今晚八点开播。"}],
+  "tools": ["system.time"]
+}
+```
+
+- `text` 最多 5000 字，`history` 最多 16 条，`tools` 和 `results` 分别最多 32 项。`target` 可选，用 `provider`、`url`、`model` 校验发送目标仍与已保存配置一致。
+- `picture` 包含 `mime` 和 Base64 `data`，支持 PNG、JPEG、WebP，上限 4 MiB 和 1600 万像素。`output_schema` 为内联对象结构。
+- 反馈同一次提议时重发原问题和原工具列表。为每个 `calls` 对象保留 `id`、`name`、`arguments` 和可选 `signature`，补入 `result` 字符串后放进 `results`。这是调用方提供的数据，不能据此确认工具已执行。
+
+## 页面连接与组件
+
+三个端口均使用 `/stream`。工作台与叠加层以 `type` 和 `body` 传递 `init`、`session`、`event`、`layout`、`tracks`、`playback` 和 `mirror`。等待队列 `queue` 限管理端查看，文字截取前 64 字。
+
+只有主叠加层处理 `play`、`pause`、`resume`、`stop`、`invoke` 并提交 `progress`、`tools`、`result`、`mirror`。播放回执含 `id`、`sequence`、`phase`、`position`、`level` 和可选 `duration`。注册组件工具时一次提交完整列表，最多 128 个。数字人连接只读，轻量版收姿态 JSON，THA3 收缩放百分比首字节和透明 PNG。
+
+[布局模型](../../src/feina/studio/schema.py) 用 `kind` 与 `instance` 标识组件，副本名为 `kind_编号`。`items: null` 表示默认布局，空列表隐藏全部。命名场景上限 24，组件实例编号 1 至 64。新增组件时在 [widgets.js](../../web/shared/widgets.js) 定义预设和绘制，需要本地行为时在 [components.js](../../web/overlay/components.js) 注册工厂。工具注册可选，组件不要读取管理端 API。

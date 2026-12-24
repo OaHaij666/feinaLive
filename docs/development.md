@@ -1,96 +1,55 @@
-# FeinaLive 开发规则
+# 参与开发
 
-## 工作方式
+[文档索引](README.md) · [架构](architecture/overview.md) · [迭代计划](plugin-migration.md)
 
-项目采用敏捷迭代。每个迭代只推进一个可以独立验证的能力，先稳定模块契约，再扩展具体实现。
+## 一次迭代怎样落地
 
-外围模块已经为 Agent Core 预留了接口。下一阶段开始前，不再继续扩大外围业务范围，优先处理契约变更、错误边界、测试和文档。
+1. 用一句话写出最小可观察结果，再列出一个失败场景。例如提供者初始化中途失败时，已登记的服务不得被消费者使用。
+2. 在设计文档中约定公开接口、依赖、谁拥有资源、如何报告错误。会长期影响边界的决策写成 ADR。新投入使用的接口必须有调用示例。
+3. 先写会失败的契约测试，再实现最小行为。测试按实际入口运行，避免仅检查内部容器。每次只移交一组资源的所有权。
+4. 完成离线回归，更新文档里的已交付范围。提交按能力拆分，保留可运行的工作台。远程发布另行安排。
 
-## 模块职责
+## 依赖边界
 
-| 模块 | 负责内容 | 不负责内容 |
-| --- | --- | --- |
-| `config` | 配置模型、原子持久化、凭据访问 | 业务流程、HTTP |
-| `live` | 平台连接、原始事件归一化、场次去重 | 模型调用、播报 |
-| `text` | 文本模型协议、流式解析、结果校验 | 工具实际执行、记忆 |
-| `voice` | TTS 协议、音频和时间标记 | 播放队列、数字人渲染 |
-| `tools` | 工具注册、发现、权限、执行 | Agent 决策、页面布局 |
-| `playout` | 本地播放状态和音频缓冲 | 厂商 TTS 请求 |
-| `avatar` | 语义表现、动作采样、驱动渲染 | 直播事件、模型推理 |
-| `studio` | 组合业务域、管理运行时生命周期 | 厂商协议、浏览器细节 |
-| `gateway` | HTTP、WebSocket、浏览器输出 | 领域规则 |
-| `hosting` | 依赖注入、进程启动和关闭 | 业务决策 |
+| 代码 | 允许的项目内依赖 |
+| --- | --- |
+| `kernel` | 仅自身和 Python 标准库。禁止业务、Web、模型 SDK 和工作流框架 |
+| `config` | 自身 |
+| `live`、`text`、`voice`、`tools`、`avatar`、`playout` | 自身与 `config`，禁止相互导入 |
+| `studio` | 当前领域模块和 `config`，负责组合业务 |
+| `gateway` | `studio`、领域类型和 `config`，负责 HTTP 与 WebSocket |
+| `hosting` | 当前工作台的对象装配、启动和关闭 |
 
-## 依赖规则
+[边界测试](../tests/test_boundaries.py) 随迁移更新。将来跨插件协作通过契约和显式依赖完成。不要在插件中保存全局 Context，或把某次激活的服务实例缓存到下一次激活。浏览器组件的资源由页面管理，叠加层和数字人不能请求管理接口。
 
-业务域只能依赖 `config` 和标准库。`studio` 可以组合业务域，`gateway` 可以依赖 `studio`，`hosting` 负责构建所有对象。
+## 修改现有模块
 
-新增导入必须通过 `tests/test_boundaries.py`。如果确实需要共享抽象，优先放入当前职责最明确的域接口，不建立一个无边界的公共工具包。
-
-## 新增 Provider
-
-新增文本或语音厂商时按以下顺序处理
-
-1. 在对应域定义协议适配器
-2. 增加预设和能力声明
-3. 转换厂商错误为稳定的用户错误
-4. 保持凭据只从 `Vault` 读取
-5. 添加离线协议测试
-6. 更新 `docs/contracts.md` 和运行文档
-
-测试使用 HTTP Mock，不要求真实账户。真实账户测试不进入 CI，也不应提交凭据或响应样本。
-
-## 新增直播平台
-
-平台适配器只负责连接和归一化。连接器必须支持取消，断开后由会话负责重连，原始平台包不能离开 `live` 域。
-
-没有官方采集客户端的平台使用明确的 Relay 协议。Relay 仍然必须输出统一 `Message`，Agent Core 不读取 Relay 的私有字段。
-
-## 新增 Tool 或 MCP 能力
-
-工具必须提供对象类型 JSON Schema。调用必须经过注册表，不允许从模型层直接执行函数。
-
-工具实现应有明确组名。MCP 连接替换或断开时必须移除旧组，避免旧连接的工具继续可见。
-
-## 新增数字人驱动
-
-驱动只接收 `Pose`，不读取模型消息、直播事件或 HTTP 请求。语义动作通过 `Cue` 进入表现层，驱动自行解释具体参数。
-
-驱动需要提供可用性检查和失败降级。慢客户端不能阻塞共享渲染循环。
-
-## 前端规则
-
-管理端、直播叠加层和透明数字人是三个独立输出端口。叠加层和数字人不能读取管理端 API。
-
-组件可以不依赖后端数据。需要后端能力的组件通过 Tool Registry 注册工具，组件本地状态不能自动变成 Agent 权限。
-
-布局编辑采用预览后发布。跨窗口更新必须使用条件更新，不能无条件覆盖其他窗口的新布局。
+- 模型和语音新增协议时，先声明能力、参数和错误映射。预设与协议独立，凭据只从 `Vault` 读取，用 HTTP 替身覆盖正常和异常响应。
+- 新平台先做消息归一化和取消测试，再验证切场与过期回调。工具按来源分组并声明参数，所有外部调用走注册表，断连撤回本组。
+- 驱动解释 `Pose`，语义动作进入 `Cue`，播放回执决定口型。编辑布局与发布分开，多窗口写入先比较快照。涉及对外行为的变更同步修改[领域契约](contracts/domains.md)和[网关参考](contracts/gateway.md)。
 
 ## 每次迭代的验收
 
-提交前至少运行以下检查
+在仓库根目录使用 PowerShell 7。首次准备环境见[首页](../README.md)。测试不需要真实直播间和云账户。
 
 ```powershell
-$env:PYTHONPATH='src'
-$env:FEINA_TEST_THA='1'
+$env:PYTHONPATH = 'src'
+.venv/Scripts/python.exe -X utf8 -m unittest discover -s tests -p 'test_kernel*.py' -v
 .venv/Scripts/python.exe -X utf8 -m unittest discover -s tests -v
 .venv/Scripts/ruff.exe check .
 .venv/Scripts/ruff.exe format --check .
 uv lock --check
 uv pip check
+.venv/Scripts/python.exe -X utf8 scripts/doctor.py
+git diff --check
 ```
 
-涉及浏览器、音频、数字人或打包流程时，再运行对应的浏览器测试、数字人自检和源码分发包检查。
+有 THA3 依赖和权重时，先设置 `$env:FEINA_TEST_THA = '1'` 再跑全量测试，并追加 `scripts/doctor.py --tha`。缺少权重时，记录跳过了哪些用例。改动浏览器、音频链路或数字人时补跑对应专项验收。
 
-## 提交规则
+```powershell
+.venv/Scripts/python.exe -X utf8 tests/browser.py
+.venv/Scripts/python.exe -X utf8 scripts/benchmark_avatar.py --frames 48
+.venv/Scripts/python.exe -X utf8 scripts/package.py
+```
 
-提交信息使用简短的动词开头。一个提交尽量对应一个模块能力。契约变更和实现变更可以在同一个功能提交中完成，但必须同步测试和文档。
-
-禁止提交以下内容
-
-- `.venv`
-- 本地配置和密钥
-- THA3 权重
-- `var` 运行产物
-- 浏览器缓存
-- 真实云服务响应中的用户数据
+浏览器回归使用 Windows、系统音色、THA3、Edge、Node 和可由 `require` 找到的 Playwright。测试使用临时数据目录，本地模型替身和 19384 至 19386 端口，截图写到 `var/`。源码分发包位于 `var/dist`，不含虚拟环境、模型、凭据或运行数据。改动文档目录后检查包内链接和 [上游许可](NOTICE-avatar.md)。

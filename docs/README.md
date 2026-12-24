@@ -1,0 +1,13 @@
+# FeinaLive 文档
+
+| 我想做什么 | 从哪里开始 |
+| --- | --- |
+| 启动工作台、手动排练、检查声音和形象 | [运行手册](runtime.md) |
+| 了解哪些模块已在运行，哪些还在迁移 | [系统架构](architecture/overview.md) · [迁移计划](plugin-migration.md) |
+| 自己写一个插件并验证退出顺序 | [插件入门](plugin-development/quickstart.md) · [Kernel 设计](architecture/kernel.md) |
+| 修改直播、模型、工具或数字人接口 | [领域契约](contracts/domains.md) · [HTTP 与 WebSocket](contracts/gateway.md) |
+| 了解插件边界和生命周期的设计取舍 | [ADR 001 · 装配边界](decisions/001-plugin-architecture.md) · [ADR 002 · 资源归属](decisions/002-plugin-lifecycle.md) |
+| 提交改动和运行回归 | [开发规则](development.md) |
+| 核对立绘、驱动、权重和上游许可 | [来源说明](NOTICE-avatar.md) |
+
+文档按用途维护。运行手册描述 `run.py` 的现状，领域契约记录当前行为，迁移计划列出尚未交付的能力。遇到需要长期保留的取舍，在 `decisions/` 追加一条记录，写清背景、方案、代价与验证方式。

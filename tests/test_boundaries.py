@@ -15,8 +15,11 @@ class Boundaries(unittest.TestCase):
             contracts={"kernel"},
             config=set(),
             agent={"kernel", "contracts"},
-            plugins=features | {"agent", "kernel", "contracts", "config", "studio"},
-            studio=features | {"config", "contracts"},
+            activity={"contracts", "kernel"},
+            cognition={"contracts", "kernel"},
+            plugins=features
+            | {"activity", "cognition", "agent", "kernel", "contracts", "config", "studio"},
+            studio=features | {"config", "contracts", "activity", "cognition"},
             gateway=features | {"config", "studio", "contracts"},
             hosting={"contracts", "kernel", "plugins", "studio", "gateway"},
         )
@@ -38,7 +41,13 @@ class Boundaries(unittest.TestCase):
                 else:
                     continue
                 for name in names:
-                    if domain in {"kernel", "contracts", "agent"} and not name.startswith("feina."):
+                    if domain in {
+                        "kernel",
+                        "contracts",
+                        "agent",
+                        "activity",
+                        "cognition",
+                    } and not name.startswith("feina."):
                         self.assertIn(name.split(".")[0], sys.stdlib_module_names, path)
                     if domain in features | {"plugins"}:
                         self.assertNotIn(

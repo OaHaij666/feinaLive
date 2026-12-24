@@ -41,6 +41,7 @@ class TextModel:
         tools = tuple(
             text.Function(t["name"], t["description"], t["schema"])
             for t in self.registry.describe()
+            if prompt.tools is None or t["name"] in prompt.tools
         )
         request = text.Request(
             tuple(messages), prompt.system, tools, batches=tuple(map(batch, prompt.exchanges))

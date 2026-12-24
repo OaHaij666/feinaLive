@@ -136,12 +136,19 @@ class Conversation:
         self.validate(text)
         self.notes.append(text)
 
-    def steer(self, text):
+    def try_steer(self, text):
         self.validate(text)
         if self.active and self.active.accepting and not self.active.job.result.done():
             self.active.extra.append(text)
-            return None
-        return self.followup(text)
+            return True
+        return False
+
+    def steer(self, text):
+        return None if self.try_steer(text) else self.followup(text)
+
+    async def settle(self):
+        if self.task:
+            await asyncio.gather(self.task, return_exceptions=True)
 
     def followup(self, text):
         self.validate(text)
@@ -231,7 +238,7 @@ class Sessions:
         self.loop = loop
         self.sessions = WeakSet()
 
-    def open(self, *, system="", max_steps=8, max_calls=16, history_limit=12):
+    def open(self, *, system="", max_steps=8, max_calls=16, history_limit=12, loop=None):
         if self.ctx.retiring:
             raise RuntimeError("harness retired")
         if (
@@ -239,7 +246,14 @@ class Sessions:
             or not max_steps
         ):
             raise ValueError("invalid limits")
-        session = Conversation(self.ctx, self.loop, system, max_steps, max_calls, history_limit)
+        session = Conversation(
+            self.ctx,
+            self.loop if loop is None else loop,
+            system,
+            max_steps,
+            max_calls,
+            history_limit,
+        )
         self.sessions.add(session)
         return session
 

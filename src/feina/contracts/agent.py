@@ -6,6 +6,8 @@ from typing import Protocol
 
 from feina.kernel import Transform
 
+from .tools import ToolCalls
+
 
 class BudgetExceeded(RuntimeError):
     pass
@@ -42,6 +44,7 @@ class Prompt:
     input: str
     notes: tuple[str, ...]
     exchanges: tuple[Exchange, ...]
+    tools: frozenset[str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,12 +85,18 @@ class Loop(Protocol):
     async def run(self, turn: Turn) -> str: ...
 
 
+class LoopBuilder(Protocol):
+    def __call__(self, model: Model, tools: ToolCalls) -> Loop: ...
+
+
 class Session(Protocol):
     id: str
 
     @property
     def log(self) -> tuple[Trace, ...]: ...
     def followup(self, text: str) -> Future[str]: ...
+    def try_steer(self, text: str) -> bool: ...
+    async def settle(self) -> None: ...
     def steer(self, text: str) -> Future[str] | None: ...
     def inject(self, text: str) -> None: ...
     def cancel(self) -> None: ...
@@ -96,5 +105,11 @@ class Session(Protocol):
 
 class Harness(Protocol):
     def open(
-        self, *, system: str = "", max_steps: int = 8, max_calls: int = 16, history_limit: int = 12
+        self,
+        *,
+        system: str = "",
+        max_steps: int = 8,
+        max_calls: int = 16,
+        history_limit: int = 12,
+        loop: Loop | None = None,
     ) -> Session: ...

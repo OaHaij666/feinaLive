@@ -1,6 +1,6 @@
 from feina.agent.loop import DefaultLoop
 from feina.agent.runtime import Sessions
-from feina.contracts.agent import Harness, Loop, Model
+from feina.contracts.agent import Harness, Loop, LoopBuilder, Model
 from feina.contracts.tools import ToolCalls
 from feina.kernel import Plugin
 
@@ -19,7 +19,9 @@ class HarnessPlugin(Plugin):
 class DefaultLoopPlugin(Plugin):
     id = "agent-loop"
     requires = (Model, ToolCalls)
-    provides = (Loop,)
+    provides = (Loop, LoopBuilder)
+    build = staticmethod(DefaultLoop)
 
     async def setup(self, ctx):
-        ctx.provide(Loop, DefaultLoop(ctx.require(Model), ctx.require(ToolCalls)))
+        ctx.provide(LoopBuilder, self.build)
+        ctx.provide(Loop, self.build(ctx.require(Model), ctx.require(ToolCalls)))

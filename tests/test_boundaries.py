@@ -1,4 +1,5 @@
 import ast
+import sys
 import unittest
 from pathlib import Path
 
@@ -10,6 +11,7 @@ class Boundaries(unittest.TestCase):
         features = {"live", "tools", "text", "voice", "avatar", "playout"}
         allowed = {k: {"config"} for k in features}
         allowed.update(
+            kernel=set(),
             config=set(),
             studio=features | {"config"},
             gateway=features | {"config", "studio"},
@@ -33,6 +35,8 @@ class Boundaries(unittest.TestCase):
                 else:
                     continue
                 for name in names:
+                    if domain == "kernel" and not name.startswith("feina."):
+                        self.assertIn(name.split(".")[0], sys.stdlib_module_names, path)
                     if domain in features:
                         self.assertNotIn(
                             name.split(".")[0], {"fastapi", "uvicorn", "langgraph"}, path

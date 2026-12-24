@@ -45,6 +45,49 @@ class Model(BaseHTTPRequestHandler):
             except OSError:
                 pass
             return
+        if prompt.get("model") in ("fixture-host", "fixture-game"):
+            messages = prompt["messages"]
+            if prompt["model"] == "fixture-game":
+                assert "读取当地时间" in messages[1]["content"]
+                assert len(prompt["tools"]) == 1
+                alias = prompt["tools"][0]["function"]["name"]
+                assert "system_time" in alias
+                if messages[-1]["role"] == "tool":
+                    assert "local" in json.loads(messages[-1]["content"])
+                    message = {
+                        "content": json.dumps(
+                            {
+                                "report": "时钟已同步",
+                                "next": "finish",
+                                "delivery": "proactive",
+                                "event": "victory",
+                            }
+                        )
+                    }
+                else:
+                    message = {
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "clock",
+                                "type": "function",
+                                "function": {"name": alias, "arguments": "{}"},
+                            }
+                        ],
+                    }
+            else:
+                assert not prompt.get("tools")
+                line = (
+                    "时间核对完成，我们出发吧。" if "时钟已同步" in messages[-1]["content"] else ""
+                )
+                message = {"content": json.dumps({"say": line, "mood": "happy"})}
+            data = json.dumps({"choices": [{"message": message}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if prompt.get("response_format"):
             assert prompt["messages"][-1]["content"][-1]["image_url"]["url"].startswith(
                 "data:image/png;base64,"

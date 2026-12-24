@@ -1,3 +1,4 @@
+import { activityDesk } from './activities.js'
 import { pluginDesk } from './plugins.js'
 import { toolPolicy } from './policy.js'
 import { inspector } from './inspector.js'
@@ -17,8 +18,7 @@ let current,
   list = '',
   preview,
   previewToken = 0,
-  connected = false,
-  settingsSnapshot
+  connected = false
 const screenCount = (n) =>
   ($('screens').textContent = n ? `已连接 ${n} 个直播页` : '直播页未连接')
 $('monitor').onload = () => {
@@ -36,13 +36,14 @@ const introductions = {
   sound: '预览表情与动作，调整声音和独立画面输出。',
   tools: '调试工具、连接 MCP 服务，管理观众可以点播的歌曲。',
   settings: '设定主播的说话风格，连接语言模型和语音服务。',
-  activities: '组合主播与游戏活动，观察自主行为和即时反射。',
+  activities: '让主播边玩边聊，随时调整游戏与互动节奏。',
 }
 function go(page) {
   const studio = page === 'studio'
   for (const key of ['join', 'roomTitle', 'session']) $(key).hidden = !studio
   $('pluginAlert').hidden =
     page === 'plugins' || $('pluginAlert').dataset.show !== 'yes'
+  if (page === 'activities') director.open()
   if (page === 'plugins')
     manager.refresh().catch((error) => notice(error.message, true))
   $('intro').hidden = studio
@@ -298,114 +299,12 @@ $('upload').onsubmit = action(async () => {
   tracks(await api('tracks', data))
   $('file').value = ''
 })
-function renderToolScopes() {
-  const draw = (id) => {
-    const root = $(id)
-    const previous = new Set([...root.querySelectorAll('input:checked')].map((node) => node.value))
-    root.replaceChildren()
-    if (!tools.length) {
-      root.append(el('span', 'hint', '暂无可用工具'))
-      return
-    }
-    for (const tool of tools.filter((item) => item.name && item.name.includes('.'))) {
-      const label = el('label', 'toolCheck')
-      const input = document.createElement('input')
-      input.type = 'checkbox'
-      input.value = tool.name
-      input.checked = previous.has(tool.name)
-      label.append(input, el('span', '', tool.name))
-      label.title = tool.description || tool.name
-      root.append(label)
-    }
-  }
-  draw('hostTools')
-  draw('gameTools')
-}
-function selectedTools(id) {
-  return [...document.querySelectorAll(`#${id} input:checked`)].map((node) => node.value)
-}
-function renderActivities(scene) {
-  if (!scene) return
-  const active = Boolean(scene.run)
-  $('activityState').textContent = active ? '运行中' : '未启动'
-  $('activityState').classList.toggle('liveTag', active)
-  $('activityRun').textContent = active ? `场景 ${scene.run.slice(0, 8)}` : '等待下一次启动'
-  $('activityStart').disabled = active
-  $('activityStop').disabled = !active
-  const cards = $('activityCards')
-  cards.replaceChildren()
-  const entries = Object.entries(scene.activities || {})
-  if (!entries.length) cards.append(el('div', 'activityEmpty', '启动后，这里会出现主播和游戏的独立活动。'))
-  for (const [role, item] of entries) {
-    const card = el('div', 'activityCard')
-    const name = role === 'host' ? '主播活动' : '游戏活动'
-    const icon = role === 'host' ? 'face' : 'star'
-    const state = item.state === 'running' ? '运行中' : item.state === 'paused' ? '已暂停' : item.state === 'finished' ? '已完成' : item.state === 'failed' ? '出错' : '已停止'
-    card.innerHTML = `<div class="activityCardHead"><span class="activityIcon"><i data-icon="${icon}"></i></span><div><strong>${name}</strong><small>${state} · ${item.steps} 步</small></div><span class="grow"></span><span class="activityDot ${item.state}"></span></div>`
-    const controls = el('div', 'line activityCardActions')
-    if (item.state === 'running') {
-      const pause = el('button', 'flat', '暂停')
-      pause.onclick = action(() => controlActivity(role, 'pause'))
-      controls.append(pause)
-    } else if (item.state === 'paused') {
-      const resume = el('button', 'flat', '恢复')
-      resume.onclick = action(() => controlActivity(role, 'resume'))
-      controls.append(resume)
-    }
-    if (item.error) controls.append(el('span', 'activityError', item.error))
-    card.append(controls)
-    cards.append(card)
-  }
-  icons()
-  const lines = $('activityLines')
-  lines.replaceChildren()
-  const recent = (scene.lines || []).slice(-12).reverse()
-  $('activityLineCount').textContent = `${(scene.lines || []).length} 条`
-  if (!recent.length) lines.append(el('li', 'activityQuiet', '还没有台词或战报'))
-  for (const item of recent) lines.append(el('li', '', item.text))
-}
-async function controlActivity(target, actionName) {
-  const scene = await api('activities/control', { run: currentScene.run, target, action: actionName })
-  currentScene = scene
-  renderActivities(scene)
-}
-let currentScene = { run: null }
-$('saveMemory').onclick = action(async () => {
-  if (!settingsSnapshot) settingsSnapshot = await api('settings')
-  const profileName = settingsSnapshot?.current?.profile?.name || '飞娜'
-  const characters = { ...(settingsSnapshot?.current?.memory?.characters || {}) }
-  const note = $('activityMemory').value.trim()
-  if (note) characters[profileName] = note
-  else delete characters[profileName]
-  const saved = await api('settings/memory', { characters })
-  settingsSnapshot.current.memory = saved
-  $('activityMemory').value = saved.characters[profileName] || ''
-  notice('角色笔记已保存')
-})
-$('activityStart').onclick = action(async () => {
-  const scene = await api('activities/start', {
-    mode: $('activityMode').value,
-    game: $('activityGame').checked,
-    speak: $('activitySpeak').checked,
-    goal: $('activityGoal').value,
-    host_tools: selectedTools('hostTools'),
-    game_tools: selectedTools('gameTools'),
-  })
-  currentScene = scene
-  renderActivities(scene)
-  notice('活动已经启动')
-})
-$('activityStop').onclick = action(async () => {
-  const scene = await api('activities/stop', { run: currentScene.run })
-  currentScene = scene
-  renderActivities(scene)
-  notice('活动已经停止')
-})
+const director = activityDesk()
 const showPolicy = toolPolicy(refresh)
 async function refresh() {
+  const stamp = director.begin()
   const s = await api('state')
-  currentScene = s.scene || { run: null }
-  renderActivities(currentScene)
+  director.update(s, stamp)
   screenCount(s.screens)
   const platforms = s.platforms
   for (const option of $('platform').options)
@@ -437,7 +336,6 @@ async function refresh() {
     fill($('tool'), Object.fromEntries(tools.map((t) => [t.name, t.name])))
     if (tools.some((t) => t.name === key)) $('tool').value = key
     args()
-    renderToolScopes()
   }
   showPolicy(s.execution, tools)
   if (!tools.length) $('call').disabled = true
@@ -500,10 +398,7 @@ async function configure() {
   if (configured) return
   const config = await api('settings')
   if (configured) return
-  settingsSnapshot = config
   properties.scenes(config.current.scenes.layouts)
-  const profileName = config.current.profile?.name || '飞娜'
-  $('activityMemory').value = config.current.memory?.characters?.[profileName] || ''
   setup(config, go)
   syncLayout(config.current.layout)
   configured = true

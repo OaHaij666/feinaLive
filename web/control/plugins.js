@@ -9,7 +9,15 @@ const labels = {
   starting: '启动中',
   stopping: '停止中',
 }
-const groups = ['直播互动', '模型与播出', '工具', '数字人', '智能体', '工作台', '宿主']
+const groups = [
+  '直播互动',
+  '模型与播出',
+  '工具',
+  '数字人',
+  '智能体',
+  '工作台',
+  '宿主',
+]
 const status = (node, item) => {
   node.dataset.state = item.state
   node.textContent = labels[item.state]
@@ -81,7 +89,8 @@ export function pluginDesk(go, changed) {
         (filter === 'all' || item.state === filter) &&
         `${item.title} ${item.id} ${item.group}`.toLowerCase().includes(term),
     )
-    if (!rows.some((item) => item.id === selected)) selected = rows[0]?.id
+    if (rows.some((item) => item.id === term)) selected = term
+    else if (!rows.some((item) => item.id === selected)) selected = rows[0]?.id
     const directory = $('pluginList'),
       picker = $('pickPlugin')
     const scroll = directory.scrollTop
@@ -91,7 +100,7 @@ export function pluginDesk(go, changed) {
     picker.hidden = !rows.length
     $('pluginEmpty').hidden = !!rows.length
     $('pluginInfo').hidden = !rows.length
-    for (const group of groups) {
+    for (const group of new Set([...groups, ...rows.map((row) => row.group)])) {
       const members = rows.filter((item) => item.group === group)
       if (!members.length) continue
       directory.append(el('h3', '', group))

@@ -95,15 +95,62 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
     assert.deepEqual(await styles(a), await styles(l))
     await v.screenshot({ path: 'var/portrait.png', omitBackground: true })
     for (const i of [1, 2])
-      for (const route of ['state', 'settings', 'room', 'plugins'])
+      for (const route of [
+        'state',
+        'settings',
+        'room',
+        'plugins',
+        'activities',
+        'activities/memory',
+      ])
         assert.equal((await fetch(url(i) + 'api/' + route)).status, 404)
     console.log('3 surfaces ready')
     await a.click('[data-page=activities]')
+    await a.waitForFunction(
+      () => !document.querySelector('#saveMemory').disabled,
+    )
+    await a.fill('#activityMemory', '爱喝柠檬茶')
+    await a.click('#saveMemory')
+    await a.waitForFunction(() =>
+      document.querySelector('#toast').textContent.includes('笔记已保存'),
+    )
+    assert.equal((await api('activities/memory')).notes, '爱喝柠檬茶')
     await a.click('#activityStart')
-    await a.waitForFunction(() => document.querySelector('#activityState').textContent === '运行中')
+    await a.waitForFunction(
+      () => document.querySelector('#activityState').textContent === '运行中',
+    )
     assert.equal(await a.locator('#activityCards .activityCard').count(), 2)
+    await l.waitForFunction(() =>
+      document.querySelector('#caption').textContent.includes('飞船'),
+    )
+    await a.click('[data-role=game] [data-op=pause]')
+    await a.waitForSelector('[data-role=game][data-state=paused]')
+    await a.fill('#activityMessage', '看看战报')
+    await a.click('#sendActivity')
+    await l.waitForFunction(() =>
+      document.querySelector('#caption').textContent.includes('留意'),
+    )
+    await a.waitForFunction(() =>
+      document.querySelector('#activityLines').textContent.includes('留意'),
+    )
+    await a.click('[data-role=game] [data-op=resume]')
+    await a.locator('#toast').waitFor({ state: 'hidden' })
+    await a.screenshot({ path: 'var/activities.png', fullPage: true })
+    await a.setViewportSize({ width: 375, height: 812 })
+    await a.screenshot({ path: 'var/activities-mobile.png', fullPage: true })
+    assert(
+      await a.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    )
+    await a.setViewportSize({ width: 1440, height: 940 })
     await a.click('#activityStop')
-    await a.waitForFunction(() => document.querySelector('#activityState').textContent === '未启动')
+    await l.waitForFunction(
+      () => !document.querySelector('#caption').textContent,
+    )
+    await a.waitForFunction(
+      () => document.querySelector('#activityState').textContent === '未启动',
+    )
     console.log('activity director OK')
     await a.click('[data-page=plugins]')
     const plugin = (id) => a.click(`[data-plugin="${id}"]`)
@@ -122,7 +169,10 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
     const beforeTools = (await api('state')).tools.map((t) => t.name).sort()
     assert(beforeTools.includes('ui.music.request'))
     await a.locator('#pluginWires path').first().waitFor({ state: 'attached' })
-    assert.equal(await a.locator('#pluginList button').count(), 30)
+    assert.equal(
+      await a.locator('#pluginList button').count(),
+      (await api('plugins')).items.length,
+    )
     await a.screenshot({ path: 'var/plugins.png', fullPage: true })
     await a.click('#togglePlugin')
     assert((await a.textContent('#changeImpact')).includes('组件工具'))
@@ -161,7 +211,7 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
     await toggle()
     await verify('voice', 'disabled')
     await a.selectOption('#pluginFilter', 'waiting')
-    await a.click('[data-target=broadcast]')
+    await plugin('broadcast')
     await verify('broadcast', 'waiting')
     await a.click('[data-target=voice]')
     await toggle()
@@ -406,6 +456,36 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
     )
     assert.equal(await a.locator('#toast').textContent(), '服务配置已保存')
     await a.getByText('服务配置已保存').waitFor()
+    await a.click('[data-page=activities]')
+    await a.selectOption('#activityMode', 'model')
+    await a.fill('#activityGoal', '读取当地时间')
+    await a.click('#activityPermissions summary')
+    await a.check('#gameTools input[value="system.time"]')
+    await a.fill('#hostModel', 'fixture-host')
+    await a.fill('#gameModel', 'fixture-game')
+    await a.check('#activitySpeak')
+    await a.click('#activityStart')
+    await l.waitForFunction(() =>
+      document.querySelector('#caption').textContent.includes('时间核对完成'),
+    )
+    await a.waitForFunction(() =>
+      document
+        .querySelector('#activityLines')
+        .textContent.includes('时钟已同步'),
+    )
+    const activeShow = await api('activities')
+    assert.equal(activeShow.activities.game.state, 'finished')
+    assert.equal(activeShow.activities.host.state, 'running')
+    assert.equal(
+      activeShow.lines.filter((line) => line.source === 'host').length,
+      1,
+    )
+    await a.click('#activityStop')
+    await a.waitForSelector('#activityStart:visible')
+    await a.click('[data-page=settings]')
+    console.log(
+      'local model, scoped tools, private report and host playback OK',
+    )
     await a.fill('#question', '取消测试')
     await a.click('#generate')
     await a.locator('#answer').getByText('本地模型', { exact: true }).waitFor()

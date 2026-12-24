@@ -9,7 +9,22 @@ let session,
 const post = (...args) => send(...args),
   audio = player(post),
   plugins = components(post, stage.mirror)
+let captionTimer,
+  playing = false
+function line(text) {
+  clearTimeout(captionTimer)
+  if (playing) return
+  const chars = Array.from(text)
+  function next() {
+    const part = chars.splice(0, 35).join('')
+    $('caption').textContent = part
+    if (part) captionTimer = setTimeout(next, Math.max(3600, part.length * 145))
+  }
+  next()
+}
 function playback(body) {
+  playing = body.phase === 'playing'
+  clearTimeout(captionTimer)
   audio.command('playback', body)
   $('caption').textContent = body.phase === 'playing' ? body.text : ''
   plugins.focus(body.phase === 'playing')
@@ -21,6 +36,8 @@ function load(value) {
 }
 function reset() {
   owner = false
+  playing = false
+  clearTimeout(captionTimer)
   audio.clear()
   plugins.reset()
   $('caption').textContent = ''
@@ -53,6 +70,9 @@ const send = connect(({ type, body }) => {
         stage.update(session)
         plugins.event(body.item)
       }
+      break
+    case 'line':
+      line(body.text)
       break
     case 'playback':
       playback(body)

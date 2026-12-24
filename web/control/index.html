@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/desk.css" />
     <link rel="stylesheet" href="/responsive.css" />
     <link rel="stylesheet" href="/plugins.css" />
+    <link rel="stylesheet" href="/activities.css" />
     <link rel="stylesheet" href="/shared/stage.css" />
     <script type="module" src="/desk.js"></script>
   </head>
@@ -24,12 +25,14 @@
           <button data-page="studio" aria-pressed="true">
             <i data-icon="screen"></i>直播工作台
           </button>
+          <button data-page="activities">
+            <i data-icon="star"></i>智能活动
+          </button>
           <button data-page="sound"><i data-icon="mic"></i>语音与形象</button>
           <button data-page="tools"><i data-icon="box"></i>工具与曲库</button>
           <button data-page="settings">
             <i data-icon="sliders"></i>服务与角色
           </button>
-          <button data-page="activities"><i data-icon="star"></i>智能活动</button>
           <button data-page="plugins"><i data-icon="plug"></i>插件管理</button>
         </nav>
         <div class="line links">
@@ -367,36 +370,165 @@
         </div>
       </article>
       <article id="activities" hidden>
-        <div class="activityIntro">
-          <div>
-            <p class="activityKicker">SCENE DIRECTOR</p>
-            <h2>让主播自己开始一件事</h2>
-            <p>活动各自拥有上下文和节奏。先用排练模式观察协作，再给需要的活动开放模型与工具。</p>
+        <div class="activityGrid">
+          <div class="stack">
+            <form class="panel stack" id="activityForm">
+              <div class="line">
+                <h2><i data-icon="star"></i>开播准备</h2>
+                <span class="grow"></span
+                ><span class="tag" id="activityState" role="status"
+                  >未启动</span
+                >
+              </div>
+              <fieldset id="activityOptions">
+                <label
+                  >运行模式<select id="activityMode">
+                    <option value="rehearsal">离线排练</option>
+                    <option value="model">模型驱动</option>
+                  </select></label
+                >
+                <p id="activityModeHint"></p>
+                <div class="line wrap">
+                  <label class="line"
+                    ><input
+                      id="activityGame"
+                      type="checkbox"
+                      checked
+                    />同时玩游戏</label
+                  >
+                  <label class="line"
+                    ><input id="activitySpeak" type="checkbox" />语音播报</label
+                  >
+                </div>
+                <label id="gameGoalLabel" hidden
+                  >游戏目标<textarea id="activityGoal" rows="2" maxlength="500">
+观察局面，自己选择策略并推进游戏。</textarea>
+                </label>
+                <details class="options" id="activityPermissions" hidden>
+                  <summary>
+                    活动模型与授权工具 <span class="tag" id="scopeCount"></span>
+                  </summary>
+                  <p>
+                    勾选后对应活动可自动执行。仅列出已连接且允许自动调用的工具。
+                  </p>
+                  <div class="toolScope">
+                    <div>
+                      <label
+                        >主播模型 ID<input
+                          id="hostModel"
+                          placeholder="沿用默认模型"
+                          maxlength="128"
+                      /></label>
+                      <strong>主播工具</strong>
+                      <div id="hostTools"></div>
+                    </div>
+                    <div id="gameToolGroup">
+                      <label
+                        >游戏模型 ID<input
+                          id="gameModel"
+                          placeholder="沿用默认模型"
+                          maxlength="128"
+                      /></label>
+                      <strong>游戏工具</strong>
+                      <div id="gameTools"></div>
+                    </div>
+                  </div>
+                </details>
+                <details class="options">
+                  <summary>节奏与轮数</summary>
+                  <div class="activityLimits">
+                    <label
+                      >每项轮数上限<input
+                        id="activityTurns"
+                        type="number"
+                        required
+                        min="1"
+                        max="500"
+                        value="30"
+                    /></label>
+                    <label
+                      >游戏间隔（秒）<input
+                        id="gameDelay"
+                        type="number"
+                        required
+                        min="1"
+                        max="600"
+                        value="5"
+                    /></label>
+                    <label
+                      >主动闲聊（秒）<input
+                        id="hostDelay"
+                        type="number"
+                        required
+                        min="0"
+                        max="3600"
+                        value="0"
+                    /></label>
+                  </div>
+                  <p>闲聊设为 0 时，开场后仅由互动和战报唤醒主播。</p>
+                </details>
+              </fieldset>
+              <p id="activityWarning" role="alert" hidden></p>
+              <div id="actionLocks" hidden></div>
+              <button id="activityStart" class="main" disabled>
+                <i data-icon="star"></i>启动活动
+              </button>
+              <button id="activityStop" type="button" hidden>
+                <i data-icon="stop"></i>停止本场
+              </button>
+            </form>
+            <section class="panel stack" id="notebook">
+              <div class="line">
+                <h2><i data-icon="user"></i>角色笔记</h2>
+                <span id="noteCharacter" class="tag"></span
+                ><span class="grow"></span
+                ><button id="reloadNote" class="flat">重新读取</button>
+              </div>
+              <textarea
+                id="activityMemory"
+                rows="3"
+                aria-label="角色笔记"
+                maxlength="2000"
+                placeholder="例如，飞娜喜欢晴天，紧张时会小声数到三。"
+              ></textarea>
+              <div class="line">
+                <p class="grow">笔记存于本机，模型驱动时会随主播提示词发送。</p>
+                <button id="saveMemory" disabled>保存笔记</button>
+              </div>
+            </section>
           </div>
-          <div class="activityOrb" aria-hidden="true"><span></span><i></i><b></b></div>
-        </div>
-        <div class="grid equal activityGrid">
-          <section class="panel stack activityForm">
-            <div class="toolbar"><h2><i data-icon="star"></i>启动场景</h2><span id="activityState" class="tag">未启动</span></div>
-            <label>运行模式<select id="activityMode"><option value="rehearsal">离线排练 · 不调用模型</option><option value="model">模型驱动 · 使用已授权工具</option></select></label>
-            <div class="line wrap activityChecks">
-              <label class="check"><input id="activityGame" type="checkbox" checked />启动游戏活动</label>
-              <label class="check"><input id="activitySpeak" type="checkbox" />允许主播送播</label>
+          <section class="panel activityMonitor">
+            <div class="line">
+              <h2><i data-icon="chat"></i>活动现场</h2>
+              <span class="grow"></span><span id="activityRoom"></span>
             </div>
-            <label>游戏目标<textarea id="activityGoal" rows="3" maxlength="500">观察局面，自己选择策略并推进游戏。</textarea></label>
-            <label>角色笔记<textarea id="activityMemory" rows="2" maxlength="2000" placeholder="只保存你明确写下的长期偏好…"></textarea></label>
-            <button id="saveMemory" class="flat">保存角色笔记</button>
-            <details class="options">
-              <summary>给活动开放工具</summary>
-              <div class="toolScope"><div><strong>主播活动</strong><p>只授予互动和表达需要的工具。</p><div id="hostTools" class="toolChecks"></div></div><div><strong>游戏活动</strong><p>只授予游戏操作需要的工具。</p><div id="gameTools" class="toolChecks"></div></div></div>
-            </details>
-            <div class="line wrap activityActions"><button id="activityStart" class="main"><i data-icon="star"></i>启动活动</button><button id="activityStop" class="flat" disabled>停止场景</button></div>
-            <p class="hint"><i data-icon="info"></i><span>停止会回收活动会话。工具超时后不会自动重放。</span></p>
-          </section>
-          <section class="panel stack activityMonitor">
-            <div class="toolbar"><h2><i data-icon="chat"></i>活动现场</h2><span class="grow"></span><span id="activityRun" class="activityRun"></span></div>
-            <div id="activityCards" class="activityCards"><div class="activityEmpty">启动后，这里会出现主播和游戏的独立活动。</div></div>
-            <div class="activityTranscript"><div class="line"><strong>最近发生</strong><span class="grow"></span><span id="activityLineCount">0 条</span></div><ol id="activityLines"></ol></div>
+            <div id="activityCards"></div>
+            <div class="line">
+              <strong>台词与战报</strong><span class="grow"></span
+              ><span id="activityLineCount"></span>
+            </div>
+            <div id="activityEmpty">
+              <img alt="" src="/mail.svg" /><b>等飞娜开场</b>
+              <p>启动离线排练，跟着飞船寻找星图。</p>
+            </div>
+            <ol id="activityLines" aria-live="polite"></ol>
+            <form class="line" id="activitySend">
+              <select id="activityTarget" aria-label="提示对象">
+                <option value="host">主播</option>
+                <option value="game">游戏</option>
+              </select>
+              <input
+                id="activityMessage"
+                class="grow"
+                aria-label="场内提示"
+                maxlength="500"
+                placeholder="发一条后台提示…"
+                required
+              />
+              <button id="sendActivity" class="main">
+                <i data-icon="send"></i>发送
+              </button>
+            </form>
           </section>
         </div>
       </article>

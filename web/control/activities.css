@@ -1,0 +1,300 @@
+.activityGrid {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.83fr) minmax(0, 1.17fr);
+  gap: 20px;
+  align-items: start;
+}
+#activityOptions {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+#activityOptions > label {
+  display: block;
+  min-width: 0;
+}
+#activityOptions p {
+  margin-top: -7px;
+  line-height: 1.65;
+}
+#activityOptions .line {
+  gap: 9px 22px;
+}
+#activityOptions .line label {
+  gap: 7px;
+}
+#activityOptions details > p {
+  margin: 10px 0;
+}
+#activityOptions :disabled {
+  opacity: 1;
+  color: #526b90;
+}
+.activityLimits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+#activityStop {
+  background: #fff6f7;
+  color: #b34261;
+  border-color: #f8ced9;
+}
+#activityWarning,
+.activityError,
+#actionLocks {
+  color: #ac3650;
+  font-size: 13px;
+}
+#activityWarning,
+#actionLocks {
+  padding: 10px 14px;
+  background: #fff5f5;
+  border-radius: 10px;
+}
+#activityForm > button {
+  min-height: 43px;
+}
+.toolScope {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+}
+.toolScope > div > div {
+  margin-top: 5px;
+  display: grid;
+  gap: 8px;
+  max-height: 180px;
+  overflow: auto;
+  padding: 10px;
+  background: #f1f7ff;
+  border-radius: 10px;
+}
+#activityOptions .toolCheck {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-wrap: anywhere;
+  color: #35567c;
+  font-weight: 500;
+}
+.toolCheck input {
+  flex: none;
+}
+#activityRoom,
+#activityLineCount {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.activityMonitor {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 23px 25px;
+}
+#activityCards {
+  background: linear-gradient(115deg, #f1f9ff, #f5f6ff);
+  border-radius: 17px;
+  padding: 2px 16px;
+}
+.activityCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  flex-wrap: wrap;
+}
+.activityCard + .activityCard {
+  border-top: 1px solid #dce7f8;
+}
+.actorIcon {
+  width: 53px;
+  height: 53px;
+  background: url('/moods.svg') 20% center / 600% 100% no-repeat;
+}
+.activityCard[data-role='game'] .actorIcon {
+  background: url('/shared/postbird.svg') center / contain no-repeat;
+}
+.activityCard .grow span {
+  font-size: 12px;
+  font-weight: 600;
+  margin-left: 10px;
+  color: var(--muted);
+}
+.activityCard[data-state='running'] .grow span {
+  color: #037563;
+}
+.activityCard[data-state='failed'] .grow span {
+  color: #b34261;
+}
+.activityCard p {
+  margin-top: 3px;
+  line-height: 1.55;
+}
+.activityCard .activityError {
+  width: 100%;
+}
+.activityCard .line {
+  gap: 6px;
+}
+.activityCard button {
+  font-size: 13px;
+  padding: 6px 12px;
+  color: #3067bb;
+}
+#activityEmpty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 255px;
+}
+#activityEmpty img {
+  width: 145px;
+  margin-bottom: 8px;
+}
+#activityLines {
+  min-height: 255px;
+  max-height: 345px;
+  margin: 0;
+  padding: 0 5px 0 0;
+  overflow: auto;
+  list-style: none;
+  scrollbar-color: #cadeef transparent;
+}
+#activityLines li {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 11px 0;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+#activityLines li + li {
+  border-top: 1px dashed #dfe8f7;
+}
+#activityLines strong {
+  color: #2267bc;
+  background: #eaf5ff;
+  border-radius: 10px 10px 3px;
+  padding: 3px 11px;
+  flex: none;
+  font-size: 12px;
+}
+#activityLines .game strong {
+  background: #f0edff;
+  color: #6854b4;
+}
+#activitySend {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+#activitySend button {
+  padding-inline: 14px;
+}
+@media (min-width: 941px) and (max-width: 1380px) {
+  nav {
+    gap: 2px;
+  }
+  nav button {
+    padding: 0 9px;
+    font-size: 14px;
+  }
+  .links .dot.ok {
+    display: none;
+  }
+}
+@media (min-width: 941px) and (max-width: 1160px) {
+  nav button i[data-icon] {
+    display: none;
+  }
+  nav button {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .links a {
+    padding-inline: 7px;
+  }
+  .links .dot {
+    display: none;
+  }
+}
+@media (max-width: 810px) {
+  .activityGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .activityGrid > .stack {
+    display: contents;
+  }
+  #notebook {
+    order: 3;
+  }
+  .activityCard {
+    gap: 9px;
+  }
+  .activityCard .line {
+    margin-left: auto;
+  }
+  #activityCards {
+    padding: 0 12px;
+  }
+  .actorIcon {
+    width: 39px;
+    height: 39px;
+  }
+  #activityEmpty,
+  #activityLines {
+    min-height: 165px;
+  }
+  #activitySend {
+    gap: 6px;
+  }
+  #activitySend button {
+    padding-inline: 10px;
+  }
+  #activitySend i {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  nav i[data-icon] {
+    display: none;
+  }
+}
+@media (max-width: 475px) {
+  nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    height: 72px;
+  }
+  nav button {
+    font-size: 13px;
+  }
+  nav button[aria-pressed='true']:after {
+    inset: auto 20% 0;
+    height: 2px;
+  }
+  .activityCard strong {
+    font-size: 13px;
+  }
+  .activityCard .grow span {
+    margin-left: 5px;
+  }
+  .activityCard p {
+    font-size: 12px;
+  }
+  .activityCard button {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .activityMonitor {
+    gap: 13px;
+  }
+}

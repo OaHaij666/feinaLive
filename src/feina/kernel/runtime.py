@@ -2,10 +2,14 @@
 
 import asyncio
 from collections.abc import Coroutine
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, cast
 
 from .context import Context
+from .dispatch import Dispatcher, HandlerInfo
+from .events import validate_event
+from .hooks import Guard, Transform
 from .plugin import Definition, Plugin, State, Status, dependency_order
 
 
@@ -52,6 +56,7 @@ class Kernel:
         self._entries: dict[str, _Entry] = {}
         self._services: dict[type, object] = {}
         self._order: tuple[str, ...] = ()
+        self._dispatcher = Dispatcher()
         self._lock = asyncio.Lock()
         self._closed = False
 
@@ -61,6 +66,18 @@ class Kernel:
 
     async def __aexit__(self, *exc):
         await self.shutdown()
+
+    @asynccontextmanager
+    async def _manage(self):
+        # Setup, cleanup and callbacks cannot wait for their own scope to drain.
+        if self._dispatcher.in_plugin.get():
+            raise RuntimeError("plugin callbacks cannot await lifecycle changes on their kernel")
+        async with self._lock:
+            token = self._dispatcher.in_plugin.set(True)
+            try:
+                yield
+            finally:
+                self._dispatcher.in_plugin.reset(token)
 
     def _check_open(self) -> None:
         if self._closed:
@@ -78,13 +95,22 @@ class Kernel:
             raise LookupError(f"service unavailable: {key.__name__}")
         return cast(T, self._services[key])
 
+    def listeners(self, event_type: type) -> tuple[HandlerInfo, ...]:
+        validate_event(event_type)
+        return self._dispatcher.describe(event_type)
+
+    def hooks(self, key: Transform | Guard) -> tuple[HandlerInfo, ...]:
+        if not isinstance(key, Transform | Guard):
+            raise TypeError("expected a Transform or Guard")
+        return self._dispatcher.describe(key)
+
     def status(self, name: str) -> Status:
         entry = self._entries[name]
         missing = tuple(k for k in entry.definition.requires if k not in self._services)
         return Status(name, entry.state, missing, entry.error)
 
     async def load(self, plugin: type[Plugin]) -> None:
-        async with self._lock:
+        async with self._manage():
             self._check_open()
             definition = Definition.read(plugin)
             if definition.id in self._entries:
@@ -95,7 +121,7 @@ class Kernel:
             await self._activate_ready()
 
     async def enable(self, name: str) -> None:
-        async with self._lock:
+        async with self._manage():
             entry = self._editable(name)
             if entry.state in (State.DISABLED, State.FAILED):
                 entry.state = State.WAITING
@@ -110,7 +136,7 @@ class Kernel:
                 continue
             definition = entry.definition
             imports = {k: self._services[k] for k in definition.requires}
-            ctx = Context(name, imports, definition.provides)
+            ctx = Context(name, imports, definition.provides, self._dispatcher)
             entry.state = State.STARTING
             entry.context = ctx
             try:
@@ -135,19 +161,19 @@ class Kernel:
             raise ExceptionGroup("plugin startup failed", errors)
 
     async def disable(self, name: str) -> None:
-        async with self._lock:
+        async with self._manage():
             self._editable(name)
             await _finish_cleanup(self._stop_chain(name))
 
     async def unload(self, name: str) -> None:
-        async with self._lock:
+        async with self._manage():
             self._editable(name)
             await _finish_cleanup(self._stop_chain(name))
             del self._entries[name]
             self._order = tuple(key for key in self._order if key != name)
 
     async def shutdown(self) -> None:
-        async with self._lock:
+        async with self._manage():
             if not self._closed:
                 self._closed = True
                 await _finish_cleanup(self._stop_chain(None))

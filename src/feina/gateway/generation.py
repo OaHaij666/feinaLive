@@ -41,8 +41,10 @@ async def stream_reply(model, request):
         yield packet(error="模型输出流提前结束")
     except httpx.HTTPStatusError as exc:
         yield packet(error=f"模型服务返回 HTTP {exc.response.status_code}，请检查服务配置")
-    except (TimeoutError, httpx.HTTPError):
-        yield packet(error="连接失败或请求超时")
+    except (TimeoutError, httpx.TimeoutException):
+        yield packet(error="模型请求超时，执行结果未知，请先确认外部状态")
+    except httpx.HTTPError:
+        yield packet(error="服务连接失败")
     except ValueError as exc:
         yield packet(error=str(exc) if type(exc) is ValueError else "模型返回的数据格式有误")
     except Exception:
@@ -64,7 +66,7 @@ def install(app, studio):
             body.text,
             body.history,
             body.tools,
-            studio.tools,
+            studio.tools if body.tools else None,
             picture=body.picture,
             output_schema=body.output_schema,
             results=tuple(body.results),

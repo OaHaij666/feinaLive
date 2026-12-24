@@ -15,9 +15,9 @@ class Boundaries(unittest.TestCase):
             contracts={"kernel"},
             config=set(),
             plugins=features | {"kernel", "contracts", "config", "studio"},
-            studio=features | {"config"},
+            studio=features | {"config", "contracts"},
             gateway=features | {"config", "studio"},
-            hosting=features | {"config", "studio", "gateway"},
+            hosting={"kernel", "plugins", "studio", "gateway"},
         )
         for path in ROOT.glob("*/**/*.py"):
             domain = path.relative_to(ROOT).parts[0]

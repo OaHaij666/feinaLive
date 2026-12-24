@@ -8,6 +8,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.datastructures import Headers, MutableHeaders
 
+from feina.studio.services import Unavailable
+from feina.tools.policy import ToolDenied, UnknownOutcome
+
 from . import http, sockets
 
 
@@ -61,13 +64,21 @@ class LocalOnly:
 
 async def failed(request, exc):
     logging.getLogger(__name__).warning("request_failed %s %s", request.method, type(exc).__name__)
+    if isinstance(exc, Unavailable):
+        return JSONResponse({"error": "该服务当前未启用，请稍后再试"}, 503)
+    if isinstance(exc, ToolDenied):
+        return JSONResponse({"error": "工具调用被策略拒绝"}, 403)
+    if isinstance(exc, UnknownOutcome):
+        return JSONResponse({"error": "工具调用超时，执行结果未知，请先确认外部状态"}, 504)
     if isinstance(exc, (RequestValidationError, ValidationError)):
         error = exc.errors()[0]
         message = f"{'.'.join(map(str, error['loc']))} {error['msg']}"
     elif isinstance(exc, httpx.HTTPStatusError):
         message = f"服务返回 HTTP {exc.response.status_code}，请检查模型、地址与凭据"
-    elif isinstance(exc, (httpx.HTTPError, TimeoutError)):
-        message = "连接失败或请求超时"
+    elif isinstance(exc, (httpx.TimeoutException, TimeoutError)):
+        return JSONResponse({"error": "服务请求超时，执行结果未知，请先确认外部状态"}, 504)
+    elif isinstance(exc, httpx.HTTPError):
+        message = "服务连接失败"
     elif type(exc) is ValueError:
         message = str(exc)[:200]
     else:
@@ -80,6 +91,7 @@ def create(role, root, studio):
     app.add_middleware(LocalOnly, port=studio.ports[role], role=role, ports=studio.ports)
     for kind in [
         RequestValidationError,
+        ToolDenied,
         ValidationError,
         ValueError,
         httpx.HTTPError,

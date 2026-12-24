@@ -8,6 +8,7 @@ from feina.avatar import Cue, Mood
 from feina.config import Record
 from feina.live import Message, Room
 from feina.playout import Buffer
+from feina.studio.screens import Screens
 from feina.voice import media_type
 from feina.voice.audio import describe
 
@@ -55,18 +56,7 @@ def controls(app, s):
 
     @app.get("/api/state")
     async def state():
-        return dict(
-            ports=s.ports,
-            session=s.room.active,
-            screens=len(s.screens.players),
-            playback=s.audio.state(),
-            queue=s.broadcast.state(),
-            avatar=s.stage.status(),
-            mcp=s.mcp.snapshot(),
-            tools=s.tools.describe(include_restricted=True),
-            execution=s.tools.status(),
-            tracks=s.library.list(),
-        )
+        return s.state()
 
     @app.get("/api/settings")
     async def settings():
@@ -141,7 +131,7 @@ def controls(app, s):
 
     @app.post("/api/invoke/{name}")
     async def invoke(name: str, body: Invocation):
-        return {"result": await s.tools.invoke(name, body.arguments, manual=True)}
+        return {"result": await s.calls.invoke(name, body.arguments, manual=True)}
 
     @app.post("/api/tracks")
     async def upload(file: UploadFile):
@@ -149,11 +139,13 @@ def controls(app, s):
         if len(content) > 32 * 1024 * 1024:
             raise ValueError("素材超过 32 MB")
         s.library.add(file.filename or "素材", content, media_type(content))
-        s.screens.cast("tracks", s.library.list())
+        if screens := s.optional(Screens):
+            screens.cast("tracks", s.library.list())
         return s.library.list()
 
     @app.delete("/api/tracks/{key}")
     async def remove(key: str):
         s.library.delete(key)
-        s.screens.cast("tracks", s.library.list())
+        if screens := s.optional(Screens):
+            screens.cast("tracks", s.library.list())
         return s.library.list()

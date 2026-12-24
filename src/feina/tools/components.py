@@ -2,7 +2,7 @@ import asyncio
 from functools import partial
 from uuid import uuid4
 
-from . import Tool
+from . import Registry, Tool
 
 
 class ComponentTools:
@@ -28,6 +28,11 @@ class ComponentTools:
         for future in self.pending.values():
             if not future.done():
                 future.set_exception(ValueError("直播组件已断开"))
+
+    @staticmethod
+    def validate(items):
+        # Validate declarations even if the registry is temporarily offline.
+        Registry.validate((t.name, t.parameters) for t in items)
 
     def register(self, items):
         if self.closed:

@@ -4,7 +4,10 @@ from typing import Literal
 from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import Field
 
+from feina.avatar.stage import Stage
 from feina.config import Record
+from feina.playout import Playback
+from feina.studio.screens import Screens
 
 
 class Progress(Record):
@@ -32,8 +35,7 @@ async def duplex(ws, queue, receive, frames=False):
         while True:
             value = await queue.get()
             if value is None:
-                await ws.close(1013)
-                return
+                return 1013
             if frames:
                 scale, packet = value
                 if isinstance(packet, bytes):
@@ -43,19 +45,28 @@ async def duplex(ws, queue, receive, frames=False):
             else:
                 await ws.send_json(value)
 
+    async def shutdown():
+        await ws.app.state.closing.wait()
+        return 1012
+
     workers = [asyncio.create_task(input_loop()), asyncio.create_task(output_loop())]
+    if hasattr(ws.app.state, "closing"):
+        workers.append(asyncio.create_task(shutdown()))
+    code = None
     try:
         done, _ = await asyncio.wait(workers, return_when=asyncio.FIRST_COMPLETED)
         for worker in done:
-            worker.result()
+            code = worker.result() or code
     except (WebSocketDisconnect, OSError):
-        pass
+        return
     except (TypeError, ValueError, KeyError, AttributeError):
-        await ws.close(1008)
+        code = 1008
     finally:
         for worker in workers:
             worker.cancel()
         await asyncio.gather(*workers, return_exceptions=True)
+    if code:
+        await ws.close(code)
 
 
 def install(app, studio, role):
@@ -63,27 +74,39 @@ def install(app, studio, role):
     async def stream(ws: WebSocket):
         await ws.accept()
         if role == "portrait":
-            with studio.stage.subscribe() as q:
+            stage = studio.optional(Stage)
+            if stage is None:
+                return await ws.close(1013)
+            with stage.subscribe() as q:
                 await duplex(ws, q, lambda _: None, frames=True)
             return
-        screens = studio.screens
-        with screens.attach(role == "control", studio.public, studio.release) as peer:
+        screens = studio.optional(Screens)
+        if screens is None:
+            return await ws.close(1013)
+
+        def release():
+            if screens is studio.optional(Screens):
+                studio.release()
+
+        with screens.attach(role == "control", studio.public, release) as peer:
             if role == "control":
-                peer.send("queue", studio.broadcast.state())
+                peer.send("queue", studio.queue())
 
             def receive(packet):
                 if peer is not screens.owner:
                     return
                 kind = packet["type"]
                 body = packet["body"]
-                if kind == "progress":
-                    studio.audio.report(**Progress.model_validate(body).model_dump())
+                if kind == "result" and screens.on_result:
+                    return screens.on_result(body["id"], body.get("result"), body.get("error"))
+                if screens is not studio.optional(Screens):
+                    return
+                if kind == "progress" and (audio := studio.optional(Playback)):
+                    audio.report(**Progress.model_validate(body).model_dump())
                 if kind == "tools":
                     if not isinstance(body, list) or len(body) > 128:
                         raise ValueError("工具声明过多")
-                    studio.ui.register([Declaration.model_validate(t) for t in body])
-                if kind == "result":
-                    studio.ui.finish(body["id"], body.get("result"), body.get("error"))
+                    studio.register([Declaration.model_validate(t) for t in body])
                 if kind == "mirror" and len(str(body)) < 1024:
                     screens.mirror(body)
 

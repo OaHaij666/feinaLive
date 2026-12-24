@@ -21,11 +21,13 @@ class Screens:
         self.players = []
         self.desks = set()
         self.values = {}
+        self.closed = False
         self.declarations = ()
         self.on_result = None
         self.on_detach = None
 
     def close(self):
+        self.closed = True
         for peer in (*self.desks, *self.players):
             while not peer.queue.empty():
                 peer.queue.get_nowait()
@@ -74,9 +76,9 @@ class Screens:
             self.desks.add(peer)
         else:
             self.players.append(peer)
-        peer.send("init", init(peer is self.owner))
-        self.cast("screens", len(self.players))
         try:
+            peer.send("init", init(peer is self.owner))
+            self.cast("screens", len(self.players))
             yield peer
         finally:
             if desk:
@@ -90,6 +92,6 @@ class Screens:
                     if self.on_detach:
                         self.on_detach()
                     on_release()
-                    if self.owner:
+                    if self.owner and not self.closed:
                         self.owner.send("init", init(True))
                 self.cast("screens", len(self.players))

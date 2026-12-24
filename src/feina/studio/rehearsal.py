@@ -4,7 +4,7 @@ from feina.text import Function, Message, Request
 
 
 def prepare(profile, prompt, history, names, registry, **options):
-    available = {t["name"]: t for t in registry.describe()}
+    available = {t["name"]: t for t in registry.describe()} if names else {}
     tools = []
     for name in names:
         if name not in available:

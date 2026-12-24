@@ -1,13 +1,13 @@
-from dataclasses import dataclass, field
-from datetime import datetime
+"""The three HTTP/WS roles share this view, never a cache of service instances."""
 
-from feina.avatar import Cue, Performance
+from feina.avatar import Performance
 from feina.avatar.stage import Stage
+from feina.config import Store
+from feina.contracts.tools import ToolCalls
 from feina.live import Session
 from feina.playout import Playback
-from feina.studio.screens import Screens
 from feina.text import Generator
-from feina.tools import Registry, Tool
+from feina.tools import Registry, Rules
 from feina.tools.components import ComponentTools
 from feina.tools.mcp import Connections
 from feina.voice import Synthesizer
@@ -15,50 +15,89 @@ from feina.voice import Synthesizer
 from .broadcast import Broadcast
 from .library import Library
 from .rehearsal import prepare
+from .schema import Layout, Profile
+from .screens import Screens
+from .services import Service, View
 from .settings import Settings
 
 
-@dataclass
-class Studio:
-    settings: Settings
-    screens: Screens
-    room: Session
-    audio: Playback
-    model: Generator
-    speech: Synthesizer
-    tools: Registry
-    ui: ComponentTools
-    mcp: Connections
-    perf: Performance
-    stage: Stage
-    library: Library
-    ports: dict
-    broadcast: Broadcast = field(init=False)
+class Studio(View):
+    sections = {"profile": Profile}
+    screens = Service(Screens)
+    room = Service(Session)
+    audio = Service(Playback)
+    model = Service(Generator)
+    speech = Service(Synthesizer)
+    tools = Service(Registry)
+    calls = Service(ToolCalls)
+    ui = Service(ComponentTools)
+    mcp = Service(Connections)
+    perf = Service(Performance)
+    stage = Service(Stage)
+    library = Service(Library)
+    broadcast = Service(Broadcast)
 
-    def __post_init__(self):
-        self.broadcast = Broadcast(
-            self.audio,
-            lambda: self.speech.bind(),
-            self.screens.require,
-            self.screens.control,
-            lambda: self.settings.store["voice"].prefetch,
+    def __init__(self, lookup, ports, catalogs, list_voices):
+        super().__init__(lookup)
+        self.ports = ports
+        self.settings = Settings(lookup, catalogs, list_voices)
+
+    def playback(self):
+        audio = self.optional(Playback)
+        return audio.state() if audio else Playback.idle_state()
+
+    def queue(self):
+        broadcast = self.optional(Broadcast)
+        return (
+            broadcast.state() if broadcast else dict(items=[], preparing=None, ready=None, error="")
+        )
+
+    def tracks(self):
+        library = self.optional(Library)
+        return library.list() if library else []
+
+    def state(self):
+        room = self.optional(Session)
+        screens = self.optional(Screens)
+        stage = self.optional(Stage)
+        mcp = self.optional(Connections)
+        tools = self.optional(Registry)
+        return dict(
+            ports=self.ports,
+            session=room.active if room else None,
+            screens=len(screens.players) if screens else 0,
+            playback=self.playback(),
+            queue=self.queue(),
+            avatar=stage.status() if stage else Stage.offline_status(),
+            mcp=mcp.snapshot() if mcp else {},
+            tools=tools.describe(include_restricted=True) if tools else [],
+            execution=tools.status()
+            if tools
+            else dict(active={}, recent=[], groups={}, rules=Rules().model_dump()),
+            tracks=self.tracks(),
         )
 
     def public(self, owner):
+        room = self.optional(Session)
+        store = self.optional(Store)
         return dict(
             owner=owner,
             values=self.screens.values.copy(),
-            layout=self.settings.store["layout"].model_dump(),
-            session=self.room.state(),
-            playback=self.audio.state(),
-            tracks=self.library.list(),
+            layout=store["layout"].model_dump() if store else Layout().model_dump(),
+            session=room.state() if room else dict(room=None, history=[], counts={}),
+            playback=self.playback(),
+            tracks=self.tracks(),
             screens=len(self.screens.players),
         )
 
     async def switch(self, room=None, expected=None):
-        active = await self.room.switch(room, expected=expected)
-        self.command("stop", 0)
-        self.perf.play(None)
+        session = self.room
+        active = await session.switch(room, expected=expected)
+        if session is not self.optional(Session):
+            raise ValueError("场次已失效")
+        self.release()
+        if perf := self.optional(Performance):
+            perf.play(None)
         self.screens.values.clear()
         return active
 
@@ -69,41 +108,27 @@ class Studio:
         return self.room.accept(sid, message)
 
     async def generate(self, text):
-        request = prepare(self.settings.store["profile"], text, (), (), self.tools)
+        request = prepare(self.settings.store["profile"], text, (), (), None)
         return (await self.model.complete(request)).text
 
+    def register(self, items):
+        if ui := self.optional(ComponentTools):
+            ui.register(items)
+        else:
+            ComponentTools.validate(items)
+        self.screens.declarations = tuple(items)
+
     def release(self):
-        self.broadcast.stop()
-        self.ui.detach()
+        if broadcast := self.optional(Broadcast):
+            broadcast.stop()
+        elif audio := self.optional(Playback):
+            audio.stop()
 
     def command(self, action, volume):
         if action == "stop":
-            self.broadcast.stop()
+            self.release()
         else:
             self.audio.control(action, volume)
 
     async def speak(self, text, mood):
         return await self.broadcast.speak(text, mood)
-
-    def internal(self):
-        async def now(args):
-            return {"local": datetime.now().astimezone().isoformat(timespec="seconds")}
-
-        async def perform(args):
-            cue = Cue.model_validate(args)
-            self.perf.play(cue)
-            return cue.model_dump()
-
-        async def reset(args):
-            self.perf.play(None)
-            return {"reset": True}
-
-        empty = {"type": "object", "additionalProperties": False}
-        self.tools.replace("system", [Tool("time", "读取本机时间", empty, now)])
-        self.tools.replace(
-            "avatar",
-            [
-                Tool("perform", "临时表情与动作", Cue.model_json_schema(), perform),
-                Tool("reset", "结束临时动作", empty, reset),
-            ],
-        )

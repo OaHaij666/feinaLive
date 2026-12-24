@@ -7,9 +7,7 @@ from pathlib import Path
 import uvicorn
 from pydantic import ValidationError
 
-from feina.gateway import create
-
-from .build import build
+from .build import assemble
 from .diagnostics import diagnostics
 
 
@@ -28,11 +26,11 @@ async def serve(root, data, base):
             sock = stack.enter_context(socket.socket())
             sock.bind(("127.0.0.1", port))
             sockets.append(sock)
-        async with build(root, data, ports) as studio:
+        async with assemble(root, data, ports) as app:
             servers = [
                 Listener(
                     uvicorn.Config(
-                        create(role, root, studio),
+                        app.endpoint(role),
                         lifespan="off",
                         access_log=False,
                         log_level="warning",

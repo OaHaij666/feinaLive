@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
-from .policy import Execution, Rules
+from .policy import Execution, Rules, ToolDenied
 
 
 @dataclass(frozen=True)
@@ -26,17 +26,21 @@ class Registry:
     def replace(self, group, tools):
         if self.closed:
             raise RuntimeError("工具目录已关闭")
-        validated = {}
-        for tool in tools:
+        tools = tuple(tools)
+        self.validate((t.name, t.schema) for t in tools)
+        self._groups[group] = {group + "." + t.name: t for t in tools}
+
+    @staticmethod
+    def validate(declarations):
+        names = set()
+        for name, schema in declarations:
             try:
-                Draft202012Validator.check_schema(tool.schema)
+                Draft202012Validator.check_schema(schema)
             except SchemaError as exc:
                 raise ValueError("无效的工具参数声明") from exc
-            key = group + "." + tool.name
-            if key in validated:
+            if name in names:
                 raise ValueError("工具名称重复")
-            validated[key] = tool
-        self._groups[group] = validated
+            names.add(name)
 
     def remove(self, group):
         self._groups.pop(group, None)
@@ -73,7 +77,7 @@ class Registry:
         group = next((k for k, tools in self._groups.items() if name in tools), None)
         candidate = self._groups.get(group, {}).get(name)
         if self.allow and not await self.allow(name, manual):
-            raise PermissionError("工具调用被策略拒绝")
+            raise ToolDenied("工具调用被策略拒绝")
 
         def resolve(key, arguments):
             # Never redirect a request across a disconnect or replacement during a guard.

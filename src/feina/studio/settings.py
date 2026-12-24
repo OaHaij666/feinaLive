@@ -1,34 +1,36 @@
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 
 from feina.avatar.stage import Stage
 from feina.config import Store
-from feina.config.catalog import Catalog, Credentials
+from feina.config.catalog import Credentials, Options
 from feina.tools.mcp import Connections
 
 from .screens import Screens
+from .services import Service, View
 
 
-@dataclass
-class Settings:
-    store: Store
-    vault: Credentials
-    catalogs: dict[str, Catalog]
-    screens: Screens
-    stage: Stage
-    mcp: Connections
-    list_voices: Callable[[], Awaitable[list[str]]]
+class Settings(View):
+    store = Service(Store)
+    vault = Service(Credentials)
+    stage = Service(Stage)
+
+    def __init__(
+        self, lookup, catalogs: dict[str, Options], list_voices: Callable[[], Awaitable[list[str]]]
+    ):
+        super().__init__(lookup)
+        self.catalogs = catalogs
+        self.list_voices = list_voices
 
     async def describe(self):
         try:
             voices = await self.list_voices()
         except Exception:
             voices = []
-        result = {k: self.store[k].model_dump() for k in self.store.schemas}
-        for k in self.catalogs:
-            result[k]["has_key"] = bool(
-                self.store[k].url and self.vault.read(self.store[k].account(k))
-            )
+        store = self.store
+        result = store.snapshot()
+        vault = self.optional(Credentials)
+        for k in self.catalogs.keys() & result.keys():
+            result[k]["has_key"] = bool(vault and store[k].url and vault.read(store[k].account(k)))
         return dict(
             current=result,
             voices=voices,
@@ -62,9 +64,9 @@ class Settings:
         if key == "avatar" and record.driver not in self.stage.status()["available"]:
             raise ValueError("未注册的渲染器")
         saved = self.store.replace(key, record.model_dump()).model_dump()
-        if key == "layout":
-            self.screens.prune({item.key for item in record.items or []})
-            self.screens.cast("layout", saved)
-        if key == "mcp":
-            await self.mcp.replace(record.servers)
+        if key == "layout" and (screens := self.optional(Screens)):
+            screens.prune({item.key for item in record.items or []})
+            screens.cast("layout", saved)
+        if key == "mcp" and (mcp := self.optional(Connections)):
+            await mcp.replace(record.servers)
         return saved

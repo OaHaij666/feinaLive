@@ -191,7 +191,7 @@ class Applications(unittest.IsolatedAsyncioTestCase):
                 return b"data", "audio/wav"
 
         s = self.s
-        s.speech = Pending()
+        s.speech.bind = Pending().bind
         with s.screens.attach(False, s.public, s.release):
             task = asyncio.create_task(s.speak("test", "neutral"))
             await asyncio.sleep(0)
@@ -226,7 +226,8 @@ class Applications(unittest.IsolatedAsyncioTestCase):
 
         credentials = Mock()
         credentials.read.return_value = ""
-        self.s.settings.vault = credentials
+        self.s.settings.vault.read = credentials.read
+        self.s.settings.vault.write = credentials.write
         body = {
             "provider": "openai",
             "url": "https://example.org/v1",
@@ -295,7 +296,7 @@ class Applications(unittest.IsolatedAsyncioTestCase):
 
         model = AsyncMock()
         model.complete.return_value = Reply("", (Proposal("a", "system.time", {}),))
-        self.s.model = model
+        self.s.model.complete = model.complete
         self.s.tools.invoke = AsyncMock()
         body = {
             "text": "时间",

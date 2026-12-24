@@ -25,6 +25,10 @@ class Rules(Record):
         return self.overrides.get(name, Rule())
 
 
+class ToolDenied(PermissionError):
+    """A tool guard explicitly rejected this request."""
+
+
 class UnknownOutcome(TimeoutError):
     """A dispatched operation may already have had an external effect."""
 

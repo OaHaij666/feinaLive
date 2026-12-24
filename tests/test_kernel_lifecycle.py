@@ -76,6 +76,35 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNot(old.registry, new.registry)
         self.assertIs(new.registry, kernel.require(Directory))
 
+    async def test_chain_rejects_external_lookups_before_first_disposer_waits(self):
+        started, finish = asyncio.Event(), asyncio.Event()
+        kernel = self.kernel
+
+        class Slow(Client):
+            async def setup(self, ctx):
+                await super().setup(ctx)
+
+                async def close():
+                    started.set()
+                    await finish.wait()
+                    self.provider = kernel.require(Directory)
+
+                ctx.dispose(close)
+
+        await kernel.load(Provider)
+        await kernel.load(Slow)
+        async with asyncio.timeout(2):
+            stop = asyncio.create_task(kernel.disable("tools"))
+            await started.wait()
+            try:
+                with self.assertRaises(LookupError):
+                    kernel.require(Directory)
+            finally:
+                finish.set()
+                await stop
+            await kernel.enable("tools")
+            self.assertIs(kernel.require(Connection).registry, kernel.require(Directory))
+
     async def test_disabled_consumer_stays_disabled_after_replacement(self):
         class Replacement(Provider):
             id = "other"

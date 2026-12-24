@@ -55,6 +55,7 @@ class Kernel:
     def __init__(self):
         self._entries: dict[str, _Entry] = {}
         self._services: dict[type, object] = {}
+        self._retiring: set[type] = set()
         self._order: tuple[str, ...] = ()
         self._dispatcher = Dispatcher()
         self._lock = asyncio.Lock()
@@ -91,7 +92,11 @@ class Kernel:
         return entry
 
     def require[T](self, key: type[T]) -> T:
-        if key not in self._services:
+        # Cleanup callbacks retain access to their still-running providers. New callers
+        # outside the plugin scope cannot enter a chain already being dismantled.
+        if key not in self._services or (
+            key in self._retiring and not self._dispatcher.in_plugin.get()
+        ):
             raise LookupError(f"service unavailable: {key.__name__}")
         return cast(T, self._services[key])
 
@@ -188,6 +193,16 @@ class Kernel:
                 affected.append(entry)
                 withdrawn.update(definition.provides)
 
+        self._retiring = withdrawn
+        for entry in affected:
+            if entry.context is not None:
+                entry.context._retiring = True
+        try:
+            await self._release_chain(root, affected)
+        finally:
+            self._retiring.clear()
+
+    async def _release_chain(self, root: str | None, affected: list[_Entry]) -> None:
         errors = []
         for entry in reversed(affected):
             definition = entry.definition

@@ -28,8 +28,14 @@ class Context:
         self._staged: dict[type, object] = {}
         self._published = False
         self._closed = False
+        self._retiring = False
         self._tasks: set[asyncio.Task] = set()
         self._callbacks: list[Cleanup] = []
+
+    @property
+    def retiring(self) -> bool:
+        """The whole dependency chain stops admitting work before cleanup may suspend."""
+        return self._retiring or self._closed
 
     def _check_open(self) -> None:
         if self._closed:

@@ -24,7 +24,10 @@ class ToolsPlugin(Plugin):
         store = ctx.require(Store)
 
         async def allow(name, manual):
-            return await ctx.check(BeforeToolExecution, ToolRequest(name, manual))
+            allowed = await ctx.check(BeforeToolExecution, ToolRequest(name, manual))
+            if ctx.retiring:
+                raise ValueError("工具目录正在关闭")
+            return allowed
 
         async def completed(name):
             await ctx.emit(ToolExecuted(name))

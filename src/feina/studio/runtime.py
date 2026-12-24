@@ -1,5 +1,7 @@
 """The three HTTP/WS roles share this view, never a cache of service instances."""
 
+from contextlib import contextmanager
+
 from feina.avatar import Performance
 from feina.avatar.stage import Stage
 from feina.config import Store
@@ -96,11 +98,35 @@ class Studio(View):
         active = await session.switch(room, expected=expected)
         if session is not self.optional(Session):
             raise ValueError("场次已失效")
+        self._reset_scene()
+        return active
+
+    def _reset_scene(self):
         self.release()
         if perf := self.optional(Performance):
             perf.play(None)
-        self.screens.values.clear()
-        return active
+        if screens := self.optional(Screens):
+            screens.values.clear()
+
+    @contextmanager
+    def service_changes(self):
+        """Reconcile already-connected pages after the operator changes providers."""
+        previous = self.optional(Session)
+        had_room = previous is not None and previous.active is not None
+        store, library = self.optional(Store), self.optional(Library)
+        yield
+        if had_room and previous is not self.optional(Session):
+            self._reset_scene()
+        screens = self.optional(Screens)
+        if screens is None:
+            return
+        current = self.optional(Store)
+        if current and current is not store:
+            layout = current["layout"]
+            screens.prune({item.key for item in layout.items or []})
+            screens.cast("layout", layout.model_dump())
+        if library is not self.optional(Library):
+            screens.cast("tracks", self.tracks())
 
     def inject(self, sid, message):
         active = self.room.active

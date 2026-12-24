@@ -12,7 +12,8 @@ from .selection import PlanFile, Selection, SettingsRepair
 
 
 class Management:
-    def __init__(self, kernel: Kernel, data):
+    def __init__(self, kernel: Kernel, data, service_changes):
+        self.service_changes = service_changes
         self.kernel = kernel
         self.data = data
         self.plan = PlanFile(data)
@@ -138,8 +139,9 @@ class Management:
     async def _commit(self, names):
         async def reconcile():
             try:
-                for name in names:
-                    await self._apply(name)
+                with self.service_changes():
+                    for name in names:
+                        await self._apply(name)
             finally:
                 self._inspect_settings()
                 self.revision = uuid4().hex

@@ -47,13 +47,13 @@ class Application:
 @asynccontextmanager
 async def assemble(root, data, ports, *, recover=True):
     async with Kernel() as kernel:
-        management = Management(kernel, data)
         studio = Studio(
             kernel.require,
             dict(ports),
             {plugin.options.kind: plugin.options for plugin in (TextPlugin, VoicePlugin)},
             VoicePlugin.list_voices,
         )
+        management = Management(kernel, data, studio.service_changes)
         await management.start(
             environment(root, data, ports, SCHEMAS), gateway(studio, management), recover=recover
         )

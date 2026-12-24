@@ -93,12 +93,16 @@ class Management(unittest.IsolatedAsyncioTestCase):
         async with self.open() as app:
             await app.studio.switch(Room())
             old = app.studio.room
+            app.studio.audio.start("current", b"test", "audio/wav", "neutral")
+            app.studio.screens.values["timer"] = "10:10"
             bad = await self.change("live", True, implementation="other.module:Code")
             self.assertEqual(bad.status_code, 422)
             self.assertIs(old, app.studio.room)
             result = await self.change("live", True, implementation="rehearsal")
             self.assertEqual(result.status_code, 200, result.text)
             self.assertIsNone(old.active)
+            self.assertIsNone(app.studio.audio.clip)
+            self.assertFalse(app.studio.screens.values)
             self.assertIsNot(app.studio.room, old)
             self.assertEqual(by_id(result.json())["live"]["implementation"], "rehearsal")
         async with self.open():
@@ -278,3 +282,49 @@ class Management(unittest.IsolatedAsyncioTestCase):
         ):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 Selection.parse(raw)
+
+    async def test_disconnected_control_request_still_finishes_committed_change(self):
+        from feina.live import Session
+
+        entered, finish = asyncio.Event(), asyncio.Event()
+        original = Session.close
+
+        async def slow_close(room):
+            entered.set()
+            await finish.wait()
+            await original(room)
+
+        async with asyncio.timeout(5):
+            with patch.object(Session, "close", slow_close):
+                async with self.open():
+                    change = asyncio.create_task(
+                        self.change("live", True, implementation="rehearsal")
+                    )
+                    try:
+                        await entered.wait()
+                        change.cancel()
+                        await asyncio.sleep(0)
+                        self.assertFalse(change.done())
+                    finally:
+                        finish.set()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await change
+                    self.assertEqual(self.app.studio.room.platforms, ("simulated",))
+                    self.assertEqual(
+                        json.loads(self.plan.read_text())["implementations"], {"live": "rehearsal"}
+                    )
+
+    async def test_connected_overlay_receives_restored_layout_and_library(self):
+        async with self.open() as app:
+            studio = app.studio
+            await studio.settings.update("layout", {"theme": "ocean", "items": []})
+            await self.change("configuration", False)
+            with studio.screens.attach(False, studio.public, studio.release) as player:
+                await self.change("configuration", True)
+                await self.change("library", False)
+                await self.change("library", True)
+                messages = []
+                while not player.queue.empty():
+                    messages.append(player.queue.get_nowait())
+                self.assertIn({"type": "layout", "body": {"theme": "ocean", "items": []}}, messages)
+                self.assertEqual(sum(p["type"] == "tracks" for p in messages), 2)

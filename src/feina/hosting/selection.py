@@ -160,7 +160,7 @@ class SettingsRepair:
         source = json.loads(raw.decode("utf8")) if self.sections else {}
         for key in self.sections or ():
             source.pop(key, None)
-        if "avatar" not in source and not all(
+        if (not self.sections or "avatar" in self.sections) and not all(
             (self.path.parent / "tha" / name).is_file()
             for name in ("decomposer.onnx", "merge.onnx")
         ):

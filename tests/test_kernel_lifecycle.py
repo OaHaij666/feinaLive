@@ -36,6 +36,22 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.kernel = Kernel()
         self.addAsyncCleanup(self.kernel.shutdown)
 
+    async def test_disabled_registration_never_runs_setup(self):
+        calls = []
+
+        class Disabled(Client):
+            async def setup(self, ctx):
+                calls.append(self)
+                await super().setup(ctx)
+
+        await self.kernel.load(Disabled, enabled=False)
+        await self.kernel.load(Provider)
+        self.assertEqual(calls, [])
+        self.assertIs(self.kernel.status("client").state, State.DISABLED)
+        self.assertFalse(self.kernel.status("client").blocked)
+        await self.kernel.enable("client")
+        self.assertEqual(len(calls), 1)
+
     async def test_dependency_chain_restarts_with_new_instances(self):
         events = []
 

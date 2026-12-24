@@ -112,9 +112,11 @@ class Kernel:
     def status(self, name: str) -> Status:
         entry = self._entries[name]
         missing = tuple(k for k in entry.definition.requires if k not in self._services)
-        return Status(name, entry.state, missing, entry.error)
+        return Status(name, entry.state, missing, entry.error, entry.blocked)
 
-    async def load(self, plugin: type[Plugin]) -> None:
+    async def load(self, plugin: type[Plugin], *, enabled: bool = True) -> None:
+        if type(enabled) is not bool:
+            raise TypeError("enabled must be a boolean")
         async with self._manage():
             self._check_open()
             definition = Definition.read(plugin)
@@ -122,7 +124,8 @@ class Kernel:
                 raise ValueError(f"duplicate plugin: {definition.id}")
             existing = [entry.definition for entry in self._entries.values()]
             self._order = dependency_order([*existing, definition])
-            self._entries[definition.id] = _Entry(definition)
+            state = State.WAITING if enabled else State.DISABLED
+            self._entries[definition.id] = _Entry(definition, state=state)
             await self._activate_ready()
 
     async def enable(self, name: str) -> None:

@@ -33,6 +33,7 @@ class Status:
     state: State
     missing: tuple[type, ...]
     error: str | None
+    blocked: bool = False
 
 
 @dataclass(frozen=True, slots=True)

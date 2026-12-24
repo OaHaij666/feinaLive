@@ -16,9 +16,11 @@
 
 ## 已验证的范围
 
-内核和生命周期代码已落在 [feina.kernel](../src/feina/kernel/__init__.py)。[基础契约测试](../tests/test_kernel.py) 覆盖服务可见性、隔离、回滚和退出。[生命周期测试](../tests/test_kernel_lifecycle.py) 覆盖依赖恢复、冲突、并发启停和清理期间重复取消。[独立装配测试](../tests/test_kernel_mcp.py) 用真实的 `Registry`、`Connections` 和本机 MCP 服务验证第 3 项。两个插件类仅在测试中使用。工作台尚未开放动态管理。
+内核和生命周期代码已落在 [feina.kernel](../src/feina/kernel/__init__.py)。[基础契约测试](../tests/test_kernel.py) 覆盖服务可见性、隔离、回滚和退出。[生命周期测试](../tests/test_kernel_lifecycle.py) 覆盖依赖恢复、冲突、并发启停和清理期间重复取消。[独立装配测试](../tests/test_kernel_mcp.py) 用真实的 `Registry`、`Connections` 和本机 MCP 服务验证第 3 项。此处的插件类仅在测试中使用。工作台尚未开放动态管理。
 
-下一项是 Event 和 Hook。先用两个独立插件约定一个事后通知和一个有序的流程干预，再验证监听器注销与错误传播。Agent Core 和 Memory 的内部设计仍独立讨论。
+第 4 项已在独立内核通过验证。[通信测试](../tests/test_kernel_dispatch.py) 覆盖事件并发、Hook 顺序、拒绝短路、卸载与取消。[工具契约](../src/feina/contracts/tools.py) 在本地 MCP 测试中连接策略插件和审计插件。当前工作台的手动调用仍使用原注册表。
+
+下一项是分组迁移工作台。先划清配置、凭据和工具注册表的生命周期，再移交对外入口。Agent Core 和 Memory 的内部设计仍独立讨论。
 
 ## 接入工作台前必须验证什么
 

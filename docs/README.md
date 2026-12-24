@@ -5,6 +5,7 @@
 | 启动工作台、手动排练、检查声音和形象 | [运行手册](runtime.md) |
 | 了解哪些模块已在运行，哪些还在迁移 | [系统架构](architecture/overview.md) · [迁移计划](plugin-migration.md) |
 | 自己写一个插件并验证退出顺序 | [插件入门](plugin-development/quickstart.md) · [Kernel 设计](architecture/kernel.md) |
+| 订阅事件、修改输入、阻止操作 | [可运行的通信示例](plugin-development/communication.md) · [ADR 003 · 事件与 Hook](decisions/003-events-and-hooks.md) |
 | 修改直播、模型、工具或数字人接口 | [领域契约](contracts/domains.md) · [HTTP 与 WebSocket](contracts/gateway.md) |
 | 了解插件边界和生命周期的设计取舍 | [ADR 001 · 装配边界](decisions/001-plugin-architecture.md) · [ADR 002 · 资源归属](decisions/002-plugin-lifecycle.md) |
 | 提交改动和运行回归 | [开发规则](development.md) |

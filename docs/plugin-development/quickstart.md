@@ -1,6 +1,6 @@
 # 插件入门
 
-[Kernel 接口](../architecture/kernel.md) · [开发规则](../development.md)
+[Kernel 接口](../architecture/kernel.md) · [事件与 Hook 示例](communication.md) · [开发规则](../development.md)
 
 下面的例子先加载消费者，再加载它需要的提供者。只需要 Python 3.12 标准库和仓库里的 `src`。把代码保存为 `example.py`，从仓库根目录执行。示例不会连接直播平台或调用模型。
 

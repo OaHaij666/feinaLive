@@ -16,13 +16,15 @@ Kernel 在一个 Python 进程、一条 asyncio 事件循环内管理可信插�
 | --- | --- |
 | `await kernel.load(PluginClass)` | 注册并请求启用。依赖不足时等待，补齐后按拓扑序启动 |
 | `kernel.status(id)` | 只读快照，含 `id`、`state`、`missing` 和 `error`。后两者分别表示缺少的服务键和异常类型 |
+| `kernel.listeners(EventType)` | 事件监听器快照，包含插件 ID、回调名，优先级为 `None` |
+| `kernel.hooks(key)` | Hook 快照，包含插件 ID、回调名与优先级，按实际执行顺序排列 |
 | `kernel.require(Service)` | 装配层读取当前已发布的单一服务。服务不可用时抛 `LookupError` |
 | `await kernel.disable(id)` | 保留定义，先停依赖者，阻止本插件自动恢复 |
 | `await kernel.enable(id)` | 重新请求启用。初始化失败且回滚成功的实例可显式重试 |
 | `await kernel.unload(id)` | 停止并移除定义，释放服务键供另一提供者使用 |
 | `await kernel.shutdown()` | 终止当前内核，逆序回收，重复调用安全。也可使用 `async with Kernel()` |
 
-管理操作串行执行。插件只持有自己的 Context，不能在初始化与清理回调中递归等待管理操作。服务引用只在当前激活期有效，调用方不可跨重载缓存。状态快照不保留异常正文或连接信息。
+管理操作串行执行。初始化、清理、事件监听器、Hook 和 `ctx.task` 及其继承上下文的子任务不能在同一内核中发起生命周期变更。此类调用会立即抛 `RuntimeError`，避免等待自身退出。启停请求由外部装配层处理。状态查询和普通派发不占用管理锁。服务引用只在当前激活期有效，调用方不可跨重载缓存。状态快照不保留异常正文或连接信息。
 
 ## 插件可见的 Context
 
@@ -31,9 +33,22 @@ Kernel 在一个 Python 进程、一条 asyncio 事件循环内管理可信插�
 | `ctx.require(Service)` | 只允许读取已声明的必要依赖，返回初始化时绑定的实例 |
 | `ctx.provide(Service, value)` | 只在 `setup` 中调用。拒绝 `None`、未声明的键、重复提供或漏提供 |
 | `ctx.task(coroutine)` | 返回并跟踪 asyncio 任务。退出时先取消所有存活任务并等待，运行中任务异常按插件标识和异常类型记录 |
+| `ctx.on(EventType, callback)` | 订阅冻结数据类，返回幂等撤销函数 |
+| `await ctx.emit(event)` | 并发通知并等待，监听器错误隔离，无业务返回值 |
+| `ctx.hook(key, callback, priority=0)` | 登记 Transform 或 Guard，返回幂等撤销函数 |
+| `await ctx.apply(key, value)` | 依次转换，每步校验声明的类型，空链原样返回 |
+| `await ctx.check(key, value)` | 严格布尔判断，遇到拒绝立即返回 `False`，空链通过 |
 | `ctx.dispose(callback)` | 登记无参同步或异步回调，退出时逆序调用，每项至多一次 |
 
 `setup` 返回成功之前，暂存的服务**全部不可见**。初始化抛错或被取消时，释放已登记资源。这个保证不覆盖插件直接执行的外部操作。先登记补偿动作，再启动连接或订阅。内核无法自动撤销外部请求。
+
+## 监听器与 Hook 的生命周期
+
+`setup` 中可以登记服务、监听器和 Hook。全部声明检查通过后，内核一次性公开它们。只有激活的 Context 可以发起派发，初始化或关闭期间发起调用会抛 `RuntimeError`。在激活期间仍可新增或撤销处理器。
+
+每个内核都有独立的处理器目录。事件按具体类型匹配，Hook 按声明对象匹配。先取快照，按优先级降序运行 Hook，同优先级按发布顺序。新加入的回调等到下一次派发才参与。异常原样交给调用者，过期的 Hook 链不能交出转换结果或允许操作。普通事件监听器出错只记录插件 ID 和异常类别。调用方的取消有独立语义，不能被下游许可结果覆盖。
+
+每个回调由发起与接收实例共同跟踪。停止任一实例都会撤下它的订阅，取消相关回调并等到它们退出，再清理资源。其他插件的独立监听器仍可运行。更详细的规则见 [ADR 003](../decisions/003-events-and-hooks.md) 与[示例](../plugin-development/communication.md)。
 
 ## 依赖与故障
 
@@ -66,4 +81,4 @@ stateDiagram-v2
 
 ## 验收边界
 
-当前 API 管服务的发布和资源归属。业务服务要自行设计在途请求的拒绝、超时和终止策略。已有 Python 引用无法被强制撤回，插件需要配合取消。清理没有全局强制超时，外部 I/O 要自己设置期限，否则会阻塞后续管理操作。`ctx.dispose` 应直接登记资源关闭函数，清理开始后 Context 已关闭。事件、Hook 和调用隔离各有独立的验收条件，见[迁移计划](../plugin-migration.md)。
+当前 API 管服务的发布和资源归属。业务服务要自行设计在途请求的拒绝、超时和终止策略。已有 Python 引用无法被强制撤回，插件需要配合取消。清理没有全局强制超时，外部 I/O 要自己设置期限，否则会阻塞后续管理操作。`ctx.dispose` 应直接登记资源关闭函数，清理开始后 Context 已关闭。工作台接入和在途服务调用隔离的验收条件见[迁移计划](../plugin-migration.md)。

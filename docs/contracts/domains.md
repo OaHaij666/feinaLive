@@ -31,6 +31,12 @@
 - [MCP](../../src/feina/tools/mcp.py) 使用 Streamable HTTP，连接期间刷新工具。断开撤销对应分组，失败等待后重连。`Connections.close` 负责取消连接任务。改变工具目录不会撤销已发送的外部动作。
 - [组件桥接](../../src/feina/tools/components.py) 将调用交给主直播页，按调用标识匹配回包。失去主窗口就撤销 `ui` 目录并结束未完成调用。
 
+### 插件装配中的工具扩展点
+
+[工具契约](../../src/feina/contracts/tools.py) 在独立装配测试中使用。`BeforeToolExecution` 是 `Guard(ToolRequest)`，只接收工具名和调用方确定的 `manual`。Guard 放行后仍要进入 `Registry.invoke`，重新检查权限、参数、并发和超时。成功返回后才发出 `ToolExecuted(name)`，其中不含参数或结果。失败与拒绝不会伪装成成功事件。
+
+`AuditPlugin` 和 `PolicyPlugin` 是[集成测试插件](../../tests/test_kernel_mcp.py)，不改变当前工作台的执行路径。内核不会自动拦截任意工具调用。
+
 ## 合成、播放和表演
 
 1. [Speech.bind](../../src/feina/voice/__init__.py) 保存提交时的路由和音色，开始合成时读取凭据。完整音频返回字节和 MIME，流式合成提供块和可选时间标记。单句最多 32 MiB、16000 个时间标记，同时最多两个合成任务。支持本地 SAPI、校准音及 OpenAI 兼容、Azure、ElevenLabs、MiniMax、豆包 V3 和通义千问等适配器。

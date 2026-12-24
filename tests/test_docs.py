@@ -23,7 +23,13 @@ class Documentation(unittest.TestCase):
                     self.assertTrue(target.is_relative_to(ROOT) and target.exists(), target)
 
     def test_quickstart_works_without_site_packages(self):
-        page = (DOCS / "plugin-development/quickstart.md").read_text(encoding="utf8")
+        self.check_example("quickstart.md", repeats=2)
+
+    def test_communication_example_works_without_site_packages(self):
+        self.check_example("communication.md")
+
+    def check_example(self, name, repeats=1):
+        page = (DOCS / "plugin-development" / name).read_text(encoding="utf8")
         source = page.split("```python\n", 1)[1].split("```", 1)[0]
         expected = page.split("```text\n", 1)[1].split("```", 1)[0]
         run = subprocess.run(
@@ -35,4 +41,4 @@ class Documentation(unittest.TestCase):
             timeout=10,
         )
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(run.stdout, expected * 2)
+        self.assertEqual(run.stdout, expected * repeats)

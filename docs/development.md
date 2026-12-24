@@ -14,6 +14,7 @@
 | 代码 | 允许的项目内依赖 |
 | --- | --- |
 | `kernel` | 仅自身和 Python 标准库。禁止业务、Web、模型 SDK 和工作流框架 |
+| `contracts` | 自身、Python 标准库与 Kernel 的公开声明。领域实现留在业务模块 |
 | `config` | 自身 |
 | `live`、`text`、`voice`、`tools`、`avatar`、`playout` | 自身与 `config`，禁止相互导入 |
 | `studio` | 当前领域模块和 `config`，负责组合业务 |

@@ -30,5 +30,6 @@ uv sync --locked --python 3.12 --inexact
 - [文档索引](docs/README.md) 按使用、开发和架构三个场景导航。
 - [架构总览](docs/architecture/overview.md) 区分运行中的工作台与目标插件架构。
 - [最小插件示例](docs/plugin-development/quickstart.md) 用两个纯 Python 插件验证装配与回收。
+- [插件通信示例](docs/plugin-development/communication.md) 演示公告转换、策略判断和发布通知。
 - [开发与验收](docs/development.md) 列出依赖边界、测试和分发命令。
 - [数字人来源与许可](docs/NOTICE-avatar.md) 记录立绘、实现和模型的出处。

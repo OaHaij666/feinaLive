@@ -45,8 +45,13 @@ class Store:
     def __init__(self, path: Path, schemas):
         self.path = path
         path.parent.mkdir(exist_ok=True, parents=True)
-        self.schemas = schemas
+        self.schemas = dict(schemas)
+        self._closed = False
         source = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
+        if not isinstance(source, dict):
+            raise ValueError("配置文件必须为 JSON 对象")
+        # Preserve sections from other installations without exposing them to the UI.
+        self._inactive = {k: v for k, v in source.items() if k not in schemas}
         self._items = {k: s.model_validate(source.get(k, {})) for k, s in schemas.items()}
 
     def __getitem__(self, key):
@@ -59,7 +64,12 @@ class Store:
         """Return a JSON-safe copy suitable for conditional updates and diagnostics."""
         return {k: v.model_dump(mode="json") for k, v in self._items.items()}
 
+    def close(self):
+        self._closed = True
+
     def replace(self, key, data):
+        if self._closed:
+            raise RuntimeError("配置实例已关闭")
         if key not in self.schemas:
             raise KeyError(key)
         record = self.schemas[key].model_validate(data)
@@ -67,7 +77,7 @@ class Store:
         temp = self.path.with_suffix(".tmp")
         temp.write_text(
             json.dumps(
-                {k: v.model_dump(mode="json") for k, v in items.items()},
+                {**self._inactive, **{k: v.model_dump(mode="json") for k, v in items.items()}},
                 ensure_ascii=False,
                 indent=2,
             ),

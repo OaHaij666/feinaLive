@@ -32,6 +32,7 @@ class Session:
         self.connectors = connectors
         self.task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
+        self.closed = False
         self.active = None
         self.history = deque(maxlen=60)
         self.seen = {}
@@ -57,6 +58,8 @@ class Session:
 
     async def switch(self, room=None, *, expected=None):
         async with self._lock:
+            if self.closed and room:
+                raise RuntimeError("直播会话已关闭")
             if expected is not None and (not self.active or self.active["id"] != expected):
                 raise ValueError("当前场次已更换")
             if (
@@ -68,7 +71,11 @@ class Session:
             self.active = None
             if self.task:
                 self.task.cancel()
-                await asyncio.gather(self.task, return_exceptions=True)
+                _, pending = await asyncio.wait([self.task], timeout=10)
+                if pending:
+                    raise RuntimeError("上一个直播连接仍在运行")
+                if not self.task.cancelled():
+                    self.task.result()
                 self.task = None
             self.history.clear()
             self.seen.clear()
@@ -89,6 +96,7 @@ class Session:
             return self.active
 
     async def close(self):
+        self.closed = True
         await self.switch()
 
     async def _listen(self, source, room, sid):

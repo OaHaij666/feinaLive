@@ -43,6 +43,7 @@ class Broadcast:
         self.preparing: Line | None = None
         self.error = ""
         self.audio.on_terminal = self._terminal
+        self.closed = False
 
     def state(self):
         return dict(
@@ -140,6 +141,8 @@ class Broadcast:
             self.task = self.preparing = None
 
     async def speak(self, text, mood):
+        if self.closed:
+            raise RuntimeError("播报队列已关闭")
         self.require_player()
         self._cancel()
         self.error = ""
@@ -159,6 +162,8 @@ class Broadcast:
         return result
 
     def enqueue(self, text, mood):
+        if self.closed:
+            raise RuntimeError("播报队列已关闭")
         self.require_player()
         if len(self.pending) >= self.limit:
             raise ValueError("播报队列已满")
@@ -193,5 +198,10 @@ class Broadcast:
         self._notify()
 
     async def close(self):
+        self.closed = True
+        self.audio.on_terminal = None
         self.stop()
-        await asyncio.gather(*self.workers, return_exceptions=True)
+        if self.workers:
+            _, pending = await asyncio.wait(self.workers, timeout=81)
+            if pending:
+                raise RuntimeError("播报任务未退出")

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from . import Route
@@ -22,12 +22,16 @@ class Credentials(Protocol):
     def write(self, account: str, value: str) -> None: ...
 
 
-class Catalog:
-    def __init__(self, kind, options, implementations, vault: Credentials):
-        self.kind = kind
-        self.options = options
-        self.implementations = implementations
-        self.vault = vault
+@dataclass
+class Options:
+    """Public presets and route validation are independent of credential availability."""
+
+    kind: str
+    options: dict[str, Preset]
+    implementations: dict
+
+    def bind(self, vault: Credentials):
+        return Catalog(self.kind, self.options, self.implementations, vault)
 
     def validate(self, route):
         option = self.options.get(route.provider)
@@ -60,6 +64,11 @@ class Catalog:
             }
             for key, option in self.options.items()
         }
+
+
+@dataclass
+class Catalog(Options):
+    vault: Credentials = field(repr=False)
 
     def resolve(self, route: Route):
         option = self.validate(route)

@@ -24,9 +24,41 @@ class Stage:
         self.samples = deque(maxlen=120)
         self.skipped = 0
         self.sent = 0
+        self.native = None
+        self.closed = False
+
+    async def _render_thread(self, fn, *args):
+        # Cancelling the asyncio waiter cannot stop a native inference already in progress.
+        self.native = asyncio.create_task(asyncio.to_thread(fn, *args))
+        try:
+            return await asyncio.shield(self.native)
+        finally:
+            if self.native.done():
+                if not self.native.cancelled():
+                    self.native.exception()
+                self.native = None
+
+    async def close(self):
+        self.closed = True
+        for queue in self.clients:
+            if queue.full():
+                queue.get_nowait()
+            queue.put_nowait(None)
+        self.renderer = self.packet = None
+        if self.native is not None:
+            # A late native result is discarded. Never start another renderer on top of it.
+            self.native.add_done_callback(
+                lambda task: None if task.cancelled() else task.exception()
+            )
+            _, pending = await asyncio.wait([self.native], timeout=30)
+            if pending:
+                raise RuntimeError("渲染器仍在运行")
+            self.native = None
 
     @contextmanager
     def subscribe(self):
+        if self.closed:
+            raise RuntimeError("渲染器已关闭")
         q = asyncio.Queue(maxsize=1)
         self.clients.add(q)
         if self.packet and self.driver == self.settings().driver:
@@ -35,6 +67,20 @@ class Stage:
             yield q
         finally:
             self.clients.discard(q)
+
+    @staticmethod
+    def offline_status():
+        return dict(
+            viewers=0,
+            frames=0,
+            replaced=0,
+            render_ms=None,
+            cache_hits=0,
+            driver="",
+            device=None,
+            error="数字人服务未启用",
+            available=[],
+        )
 
     def status(self):
         return dict(
@@ -76,7 +122,7 @@ class Stage:
                 self.packet = None
                 if self.driver != "puppet":
                     try:
-                        self.renderer = await asyncio.to_thread(self.factories[self.driver])
+                        self.renderer = await self._render_thread(self.factories[self.driver])
                     except Exception as exc:
                         logging.getLogger(__name__).warning(
                             "renderer_fallback %s", type(exc).__name__
@@ -91,7 +137,7 @@ class Stage:
             if self.renderer:
                 try:
                     start = monotonic()
-                    rendered = await asyncio.to_thread(self.renderer.render, pose)
+                    rendered = await self._render_thread(self.renderer.render, pose)
                     if self.settings().driver != look.driver:
                         self.last = None
                         continue

@@ -17,11 +17,11 @@ class Clip:
 class Playback:
     """The player owns the clock. A transport command alone never opens the mouth."""
 
-    def __init__(self, publish, command, perform, clock=monotonic):
+    def __init__(self, publish, command, perform=None, clock=monotonic):
         self.on_terminal = None
         self.publish = publish
         self.command = command
-        self.perform = perform
+        self.perform = perform or self._silent
         self.clock = clock
         self.clip = None
         self.phase = "idle"
@@ -32,6 +32,35 @@ class Playback:
         self.level = 0
         self.duration = 0
         self.caption = ""
+
+    @staticmethod
+    def _silent(level, mood):
+        pass
+
+    def connect(self, perform):
+        self.perform = perform
+        if self.clip and self.phase == "playing":
+            perform(self.level, self.clip.mood)
+
+        def disconnect():
+            if self.perform is perform:
+                self.perform = self._silent
+                perform(0, None)
+
+        return disconnect
+
+    @staticmethod
+    def idle_state():
+        return dict(
+            id=None,
+            text="",
+            phase="idle",
+            position=0,
+            volume=0.85,
+            duration=0,
+            mime=None,
+            streaming=False,
+        )
 
     def state(self):
         return dict(

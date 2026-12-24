@@ -6,6 +6,7 @@
 | 管理启动偏好、修复损坏的配置 | [插件操作](runtime.md#插件管理) · [ADR 005 · 插件选择和故障恢复](decisions/005-plugin-management.md) |
 | 了解哪些模块已在运行，哪些还在迁移 | [系统架构](architecture/overview.md) · [迁移计划](plugin-migration.md) |
 | 运行独立 Agent、替换循环、扩展步骤 | [Agent Harness](plugin-development/agent.md) · [ADR 006](decisions/006-agent-harness.md) |
+| 组合活动、接入反射和场景导演 | [活动与认知](plugin-development/activities.md) · [ADR 007](decisions/007-activities.md) |
 | 自己写一个插件并验证退出顺序 | [插件入门](plugin-development/quickstart.md) · [Kernel 设计](architecture/kernel.md) |
 | 排练工作台插件的启停与替换 | [工作台插件实操](plugin-development/studio.md) · [ADR 004 · 工作台服务与在途调用](decisions/004-studio-activation.md) |
 | 订阅事件、修改输入、阻止操作 | [可运行的通信示例](plugin-development/communication.md) · [ADR 003 · 事件与 Hook](decisions/003-events-and-hooks.md) |

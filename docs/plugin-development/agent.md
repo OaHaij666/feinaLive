@@ -31,10 +31,11 @@ from feina.contracts.agent import Harness
 from feina.plugins.agent import DefaultLoopPlugin, HarnessPlugin
 from feina.plugins.agent_text import TextModelPlugin
 
+
 async def ask(kernel, question):
     for plugin in (TextModelPlugin, DefaultLoopPlugin, HarnessPlugin):
         await kernel.load(plugin)
-    session = kernel.require(Harness).open(system='简洁回答。')
+    session = kernel.require(Harness).open(system="简洁回答。")
     try:
         return await session.followup(question)
     finally:
@@ -47,8 +48,9 @@ async def ask(kernel, question):
 from feina.contracts.agent import Loop, Turn
 from feina.kernel import Plugin
 
+
 class UpperCase(Plugin):
-    id = 'upper-case'
+    id = "upper-case"
     provides = (Loop,)
 
     async def setup(self, ctx):
@@ -78,9 +80,10 @@ class UpperCase(Plugin):
 from dataclasses import replace
 from feina.contracts.agent import BeforeStep, OnStopping
 
+
 async def setup(self, ctx):
-    ctx.hook(BeforeStep, lambda p: replace(p, system=p.system + '\n标注单位。'))
-    ctx.hook(OnStopping, lambda s: replace(s, continuation='复核单位') if s.step == 1 else s)
+    ctx.hook(BeforeStep, lambda p: replace(p, system=p.system + "\n标注单位。"))
+    ctx.hook(OnStopping, lambda s: replace(s, continuation="复核单位") if s.step == 1 else s)
 ```
 
 自定义 Loop 自行选择是否使用 `turn.prepare(exchanges)`、`turn.admit(calls)`、`turn.stopping(answer)` 和 `turn.checkpoint()`。分别负责组装并变换输入、检查调用预算、询问是否结束、检查取消。直接返回文本的循环可跳过这些能力。插件属于受信任的进程内代码，实际工具权限始终由注册表执行。Hook 能看到本步输入或答案，避免将这些数据写入日志。

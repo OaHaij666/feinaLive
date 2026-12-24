@@ -16,10 +16,11 @@
 | `kernel` | 仅自身和 Python 标准库。禁止业务、Web、模型 SDK 和工作流框架 |
 | `contracts` | 自身、Python 标准库与 Kernel 的公开声明。领域实现留在业务模块 |
 | `agent` | 自身、标准库、`contracts`、`kernel` |
+| `activity`、`cognition` | 自身、标准库、`contracts`、`kernel` |
 | `config` | 自身 |
 | `live`、`text`、`voice`、`tools`、`avatar`、`playout` | 自身与 `config`，禁止相互导入 |
-| `studio` | 领域模块、`config` 与 `contracts`，提供组合业务和工作台视图 |
-| `plugins` | 内核、契约、`agent`、配置、领域模块与 `studio`，登记各项能力和资源 |
+| `studio` | 领域模块、`config`、`contracts`、`activity` 与 `cognition`，提供组合业务和工作台视图 |
+| `plugins` | 内核、契约、`agent`、`activity`、`cognition`、配置、领域模块与 `studio`，登记各项能力和资源 |
 | `gateway` | `studio`、领域类型、`config` 和 `contracts`，负责 HTTP 与 WebSocket |
 | `hosting` | `kernel`、`contracts`、`plugins`、`studio`、`gateway`，选择内置定义、装配网关和管理监听端口 |
 

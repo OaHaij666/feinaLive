@@ -95,4 +95,26 @@ flowchart TD
 
 ## 后续设计
 
-[通用 Agent Harness](../plugin-development/agent.md) 可以独立装配，默认循环通过契约调用模型和工具。默认循环允许替换，LangGraph 只属于具体循环实现。主播身份、互动和游戏策略由场景插件提供。记忆读写、决策节点、主动唤醒和中断规则留到各自的设计迭代。迁移期间保留手动工作台和三个端口。
+通用 [Agent Harness](../plugin-development/agent.md) 可以独立装配，默认循环通过契约调用模型和工具。默认循环允许替换，LangGraph 只属于具体循环实现。活动负责自己的节奏和上下文，主播与游戏由场景导演组合。感知先经过反射，再由注意力决定是否唤醒活动。行动仲裁按资源协调可安全抢占的动作，外部动作超时后锁住资源等待确认。当前 Memory 只保存用户明确写入的角色笔记和有界会话历史。
+
+### 活动场景
+
+```mermaid
+flowchart TB
+    World[直播与游戏信号] --> Perception[Perception 感知]
+    Perception --> Reflex[Reflex 即时反射]
+    Perception --> Attention[Attention 注意力]
+    Reflex --> Action[Action 行动仲裁]
+    Attention --> Host[主播 Activity]
+    Attention --> Game[游戏 Activity]
+    Host <--> Game
+    Host --> Speech[表达与播出]
+    Game --> Report[战报]
+    Report --> Perception
+    Game --> Action
+    Action --> Tools[MCP / Tools]
+    Memory[角色笔记] --> Host
+    Memory --> Game
+```
+
+主播活动只负责表达、互动和向游戏活动给建议。游戏活动只负责推进当前游戏并报告已确认事实。两者不会共享完整的模型上下文。OBS 仍由用户手动组合三个输出端口。

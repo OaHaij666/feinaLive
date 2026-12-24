@@ -2,7 +2,7 @@
 
 本机 AI 数字人直播工作台。管理页配置直播，叠加层播放语音和显示组件，数字人独立输出透明画面。游戏画面由 OBS 捕获，三个来源由主播在 OBS 里手动拼合。
 
-当前可以手动排练、连接直播平台、测试模型和工具、送播语音。Agent Core 和 Memory 还未接入。新的 Python 插件内核在独立示例中运行，工作台仍沿用原有启动入口。
+当前可以手动排练、连接直播平台、测试模型和工具、送播语音。Agent Core 和 Memory 还未接入。`run.py` 通过 Python 插件内核装配服务。开发者可以在进程内独立启停各项能力，管理页暂未提供插件开关。
 
 ## 第一次运行
 
@@ -28,7 +28,8 @@ uv sync --locked --python 3.12 --inexact
 ## 参与开发
 
 - [文档索引](docs/README.md) 按使用、开发和架构三个场景导航。
-- [架构总览](docs/architecture/overview.md) 区分运行中的工作台与目标插件架构。
+- [架构总览](docs/architecture/overview.md) 展示工作台的信号流向与插件依赖。
+- [工作台插件实操](docs/plugin-development/studio.md) 在临时目录停用、恢复工具，不启动网络监听。
 - [最小插件示例](docs/plugin-development/quickstart.md) 用两个纯 Python 插件验证装配与回收。
 - [插件通信示例](docs/plugin-development/communication.md) 演示公告转换、策略判断和发布通知。
 - [开发与验收](docs/development.md) 列出依赖边界、测试和分发命令。

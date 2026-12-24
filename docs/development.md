@@ -17,11 +17,12 @@
 | `contracts` | 自身、Python 标准库与 Kernel 的公开声明。领域实现留在业务模块 |
 | `config` | 自身 |
 | `live`、`text`、`voice`、`tools`、`avatar`、`playout` | 自身与 `config`，禁止相互导入 |
-| `studio` | 当前领域模块和 `config`，负责组合业务 |
+| `studio` | 领域模块、`config` 与 `contracts`，提供组合业务和工作台视图 |
+| `plugins` | 内核、契约、配置、领域模块与 `studio`，登记各项能力和资源 |
 | `gateway` | `studio`、领域类型和 `config`，负责 HTTP 与 WebSocket |
-| `hosting` | 当前工作台的对象装配、启动和关闭 |
+| `hosting` | `kernel`、`plugins`、`studio`、`gateway`，选择内置定义、装配网关和管理监听端口 |
 
-[边界测试](../tests/test_boundaries.py) 随迁移更新。将来跨插件协作通过契约和显式依赖完成。不要在插件中保存全局 Context，或把某次激活的服务实例缓存到下一次激活。浏览器组件的资源由页面管理，叠加层和数字人不能请求管理接口。
+[边界测试](../tests/test_boundaries.py) 随迁移更新。跨插件协作通过契约和显式依赖完成。查看[启动实例与替换服务](plugin-development/studio.md)。不要在插件中保存全局 Context，或把某次激活的服务实例缓存到下一次激活。浏览器组件的资源由页面管理，叠加层和数字人不能请求管理接口。
 
 ## 修改现有模块
 
@@ -36,6 +37,7 @@
 ```powershell
 $env:PYTHONPATH = 'src'
 .venv/Scripts/python.exe -X utf8 -m unittest discover -s tests -p 'test_kernel*.py' -v
+.venv/Scripts/python.exe -X utf8 -m unittest tests.test_plugin_config tests.test_tool_retirement tests.test_studio_plugins -v
 .venv/Scripts/python.exe -X utf8 -m unittest discover -s tests -v
 .venv/Scripts/ruff.exe check .
 .venv/Scripts/ruff.exe format --check .

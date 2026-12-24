@@ -2,7 +2,7 @@
 
 [文档索引](../README.md) · [传输协议](gateway.md) · [系统架构](../architecture/overview.md)
 
-这里记录运行中工作台的契约 v0.1。类型暂时由各领域维护，移交插件前用测试固定行为。新增字段要有兼容默认值，删除字段或改变含义时同步更新版本、调用方和用例。
+这里记录运行中工作台的契约 v0.1。业务类型由各领域维护，跨插件的工具调用和扩展点由公共契约定义。新增字段要有兼容默认值，删除字段或改变含义时同步更新版本、调用方和用例。
 
 ## 直播输入
 
@@ -33,9 +33,9 @@
 
 ### 插件装配中的工具扩展点
 
-[工具契约](../../src/feina/contracts/tools.py) 在独立装配测试中使用。`BeforeToolExecution` 是 `Guard(ToolRequest)`，只接收工具名和调用方确定的 `manual`。Guard 放行后仍要进入 `Registry.invoke`，重新检查权限、参数、并发和超时。成功返回后才发出 `ToolExecuted(name)`，其中不含参数或结果。失败与拒绝不会伪装成成功事件。
+[工具契约](../../src/feina/contracts/tools.py) 用于工作台和独立装配。执行方声明 `ToolCalls`，贡献工具的插件声明 `Registry`。`BeforeToolExecution` 是 `Guard(ToolRequest)`，只接收工具名和调用方确定的 `manual`。工作台的 `Registry.invoke` 等待 Guard 放行，再检查目录中的工具是否仍为同一项，并强制执行权限、参数、并发和时限校验。成功返回后才发出 `ToolExecuted(name)`，其中不含参数或结果。失败与拒绝不会伪装成成功事件。
 
-`AuditPlugin` 和 `PolicyPlugin` 是[集成测试插件](../../tests/test_kernel_mcp.py)，不改变当前工作台的执行路径。内核不会自动拦截任意工具调用。
+`AuditPlugin` 和 `PolicyPlugin` 是[集成测试插件](../../tests/test_kernel_mcp.py)，默认装配不加载它们。停用分组先撤下名称，再按原时限等待在途操作。超时返回结果未知，尚未退出的任务继续占用并发名额。外部动作不会自动重放。
 
 ## 合成、播放和表演
 
@@ -46,4 +46,4 @@
 
 ## 配置归属
 
-[Store](../../src/feina/config/__init__.py) 管理普通 JSON 和条件替换，`Vault` 管理密钥。`profile` 管角色和提示词，`text`、`voice` 管路由，`avatar` 管驱动与形象，`tools` 管权限，`mcp` 管连接，`scenes` 保存命名布局，`layout` 为已发布快照。新提供商需声明能力、实现协议并提供离线样例。厂商错误在适配器内转换，日志省略密钥及原始请求和结果。
+[Store](../../src/feina/config/__init__.py) 管理普通 JSON 和条件替换，`Vault` 管理密钥。装配时收集区段声明，重复声明会拒绝启动。未安装插件的区段只在文件内保留，不进入快照。停用 MCP 期间保存的服务器列表会在下次启用时生效。`profile` 管角色和提示词，`text`、`voice` 管路由，`avatar` 管驱动与形象，`tools` 管权限，`mcp` 管连接，`scenes` 保存命名布局，`layout` 为已发布快照。新提供商需声明能力、实现协议并提供离线样例。厂商错误在适配器内转换，日志省略密钥及原始请求和结果。

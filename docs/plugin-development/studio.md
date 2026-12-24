@@ -1,0 +1,86 @@
+# 在工作台里启停和替换插件
+
+[架构与依赖图](../architecture/overview.md) · [Kernel 接口](../architecture/kernel.md) · [运行手册](../runtime.md)
+
+在项目根目录将下面代码保存为 `example.py`。用安装过项目依赖的 Python 3.12 运行。测试使用临时数据目录，只装配 ASGI 应用，不绑定端口、连接直播间或请求模型。
+
+```python
+import asyncio
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from feina.contracts.tools import ToolCalls, ToolExecuted
+from feina.hosting.build import assemble
+from feina.kernel import Plugin
+from feina.plugins.tools import SystemTools
+from feina.tools import Registry, Tool
+
+
+class Audit(Plugin):
+    id = "example-audit"
+
+    async def setup(self, ctx):
+        ctx.on(ToolExecuted, lambda event: print("完成", event.name))
+
+
+class RehearsalClock(Plugin):
+    id = "example-clock"
+    requires = (Registry,)
+
+    async def setup(self, ctx):
+        async def time(args):
+            return {"local": "12:00"}
+
+        registry = ctx.require(Registry)
+        registry.replace("system", [Tool("time", "排练时钟", {}, time)])
+        ctx.dispose(lambda: registry.retire("system"))
+
+
+async def main():
+    ports = {"control": 9280, "overlay": 9281, "portrait": 9282}
+    with TemporaryDirectory() as folder:
+        async with assemble(Path.cwd(), Path(folder), ports) as app:
+            kernel = app.kernel
+            await kernel.load(Audit)
+            await kernel.disable("tools")
+            print("MCP", kernel.status("mcp").state.value)
+            await kernel.enable("tools")
+            await kernel.unload("system-tools")
+            await kernel.load(RehearsalClock)
+            result = await kernel.require(ToolCalls).invoke("system.time", {}, manual=True)
+            print(result["local"])
+            await kernel.unload("example-clock")
+            await kernel.load(SystemTools)
+            print("系统工具", kernel.status("system-tools").state.value)
+
+
+asyncio.run(main())
+```
+
+```powershell
+$env:PYTHONPATH = 'src'
+.venv/Scripts/python.exe -X utf8 example.py
+```
+
+预期输出如下。
+
+```text
+MCP waiting
+完成 system.time
+12:00
+系统工具 active
+```
+
+`manual=True` 仅用于明确的人工操作。自动调用保持默认值。提供新工具时使用独立的分组名，替换同一分组前先撤掉旧贡献者。工具被 Guard 拒绝、未通过执行规则或超时都不会发出成功事件。
+
+## 查找实现
+
+| 入口 | 插件标识与资源 |
+| --- | --- |
+| [环境与持久化](../../src/feina/plugins/base.py) | `environment` 提供路径、端口和配置声明。`configuration` 拥有 `Store`，`credentials` 提供 `Credentials` |
+| [工具](../../src/feina/plugins/tools.py) | `tools` 拥有 `Registry` 和 `ToolCalls`。`system-tools`、`avatar-tools`、`component-tools`、`mcp` 分别贡献工具 |
+| [模型服务](../../src/feina/plugins/models.py) | `text` 提供 `Generator`，`voice` 提供 `Synthesizer`。两者独立管理请求和 HTTP 连接 |
+| [输入和输出](../../src/feina/plugins/production.py) | `screens` 管连接与主窗口，`library` 管曲库，`live` 管场次，`avatar` 管表演与渲染，`playout` 管时钟，`lip-sync` 连接口型，`broadcast` 管队列 |
+| [装配入口](../../src/feina/hosting/build.py) | `gateway` 提供三个 ASGI 应用。宿主保留监听端口和只读工作台视图。旧的 `build` 调用者仍可取得 `Studio` |
+
+`assemble` 使用固定的内置清单。页面没有动态装卸入口。重启会创建新实例，不迁移旧队列或自动重放外部调用。主直播页仍连接时可重新提供此前验证过的组件声明。

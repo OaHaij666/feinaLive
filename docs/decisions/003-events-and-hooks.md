@@ -1,6 +1,6 @@
 # ADR 003 · 事件通知与有序 Hook
 
-此决策适用于每个独立 Kernel。业务插件声明契约，内核只分发调用。当前工作台仍由 `hosting.build` 装配。
+此决策适用于每个独立 Kernel。业务插件声明契约，内核只分发调用。工作台通过 `hosting.build.assemble` 接入工具执行前的 Guard 和成功后的事件。
 
 ## 背景
 

@@ -4,7 +4,7 @@
 
 ## 现在怎样播出
 
-运行 `run.py` 时，[server.py](../../src/feina/hosting/server.py) 先绑定三个本机端口，再由 [build.py](../../src/feina/hosting/build.py) 创建唯一的 `Studio`。三个 ASGI 应用共享它，每个页面仅能访问该角色需要的接口。独立的 Kernel 示例与测试不接管这条启动路径。
+运行 `run.py` 时，[宿主](../../src/feina/hosting/server.py) 绑定三个本机端口。[assemble](../../src/feina/hosting/build.py) 为这次运行创建一个 Kernel，并加载环境、内置能力和网关。三个 ASGI 应用共享一个 [Studio 视图](../../src/feina/studio/runtime.py)，每次操作读取当前可用的服务。每个页面只开放本角色的接口。
 
 ```mermaid
 flowchart LR
@@ -30,11 +30,11 @@ flowchart LR
 
 **组件自治**　组件可以完全在浏览器本地运行，也可以订阅直播事件或声明工具。点歌队列属于前端组件。管理操作走工作台，不通过管理员弹幕触发。
 
-## 目标装配方式
+## 代码依赖
 
 ```mermaid
 flowchart TD
-    App[应用装配与配置] -->|选择实现| Plugins[能力插件和场景插件]
+    App[应用装配与配置] -->|选择实现| Plugins[内置插件]
     App -->|管理实例| K[Kernel]
     Plugins -->|声明依赖| Contracts[领域服务契约和数据类型]
     Plugins -->|申请资源作用域| K
@@ -49,10 +49,44 @@ flowchart TD
 | 插件 | 具体实现与资源归属 | MCP 连接管理、模型路由、运行循环、游戏扩展 |
 | 应用装配 | 实现选择、配置、启动和对外呈现 | 游戏直播预设、本机工作台 |
 
-**三种通信方式**　需要结果时调用有类型的服务。已发生的事实适合发布事件。允许干预的流程才开放有顺序的 Hook。两种扩展点已经在独立内核中实现，见[插件通信示例](../plugin-development/communication.md)。
+**三种通信方式**　需要结果时调用有类型的服务。已发生的事实适合发布事件。允许干预的流程才开放有顺序的 Hook。手动调用工具先经过 Guard，成功后发送 `ToolExecuted`，见[工作台示例](../plugin-development/studio.md)。
 
-## 迁移策略
+## 运行时的必要依赖
 
-首先验证服务装配与资源回收，再用现有 `Registry` 和 `Connections` 验证真实连接。接入工作台前，必须消除 `Studio` 和 `Settings` 对可替换实例的长期引用。一个资源只能有一个负责关闭的所有者，交接时同步删除旧入口的清理代码。
+下面的箭头从服务提供者指向消费者。上游停用时，下游等待。网关按请求查找可选服务，停用语音时仍能操作场次和模型。
+
+```mermaid
+flowchart TD
+    env[environment] --> config[configuration]
+    env --> cred[credentials]
+    env --> library[library]
+    env --> gateway[gateway]
+    env --> avatar[avatar]
+    config --> avatar
+    config --> tools[tools]
+    config --> mcp[mcp]
+    config --> text[text]
+    config --> voice[voice]
+    config --> broadcast[broadcast]
+    cred --> text
+    cred --> voice
+    tools --> mcp
+    tools --> system[system-tools]
+    tools --> components[component-tools]
+    tools --> expressions[avatar-tools]
+    avatar --> expressions
+    avatar --> sync[lip-sync]
+    screens[screens] --> components
+    screens --> live[live]
+    screens --> output[playout]
+    screens --> broadcast
+    output --> sync
+    output --> broadcast
+    voice --> broadcast
+```
+
+例如停用 `avatar` 时，`avatar-tools` 撤回表演工具，`lip-sync` 解除口型回调，播放器和队列继续工作。恢复后会按当前电平重新绑定。停用 `voice` 时，`broadcast` 会停止当前语句并清空队列，恢复后需要重新提交。详细归属见[工作台插件实操](../plugin-development/studio.md)与[决策记录](../decisions/004-studio-activation.md)。
+
+## 后续设计
 
 后续通用 Agent Harness 通过契约调用模型和工具。默认循环允许替换，LangGraph 只属于具体循环实现。主播身份、互动和游戏策略由场景插件提供。记忆读写、决策节点、主动唤醒和中断规则留到各自的设计迭代。迁移期间保留手动工作台和三个端口。

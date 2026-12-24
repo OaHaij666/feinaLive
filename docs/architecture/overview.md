@@ -51,6 +51,12 @@ flowchart TD
 
 **三种通信方式**　需要结果时调用有类型的服务。已发生的事实适合发布事件。允许干预的流程才开放有顺序的 Hook。手动调用工具先经过 Guard，成功后发送 `ToolExecuted`，见[工作台示例](../plugin-development/studio.md)。
 
+## 工作台如何管理插件
+
+[安装清单](../../src/feina/hosting/catalog.py)列出受信任的实现和可切换选项。[宿主管理服务](../../src/feina/hosting/management.py)读取独立的 `plugins.json`，按选择登记定义。`enabled=False` 的定义从未执行初始化。模型和直播业务只依赖各自的契约。
+
+[管理端路由](../../src/feina/gateway/plugins.py)通过[管理契约](../../src/feina/contracts/management.py)读取快照并提交带版本的操作。网关向管理页面提供名称、依赖、状态和故障类型，页面不接触 Kernel 或插件对象。只有宿主可以停用运行环境与网关。详见 [ADR 005](../decisions/005-plugin-management.md)。
+
 ## 运行时的必要依赖
 
 下面的箭头从服务提供者指向消费者。上游停用时，下游等待。网关按请求查找可选服务，停用语音时仍能操作场次和模型。

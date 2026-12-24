@@ -83,4 +83,4 @@ MCP waiting
 | [输入和输出](../../src/feina/plugins/production.py) | `screens` 管连接与主窗口，`library` 管曲库，`live` 管场次，`avatar` 管表演与渲染，`playout` 管时钟，`lip-sync` 连接口型，`broadcast` 管队列 |
 | [装配入口](../../src/feina/hosting/build.py) | `gateway` 提供三个 ASGI 应用。宿主保留监听端口和只读工作台视图。旧的 `build` 调用者仍可取得 `Studio` |
 
-`assemble` 使用固定的内置清单。页面没有动态装卸入口。重启会创建新实例，不迁移旧队列或自动重放外部调用。主直播页仍连接时可重新提供此前验证过的组件声明。
+`assemble` 根据[安装清单](../../src/feina/hosting/catalog.py)和 `plugins.json` 选择实现。管理页支持内置插件的启停与已登记实现的切换。直接使用 Python 的 `kernel.load` 和 `unload` 适用于独立实验，不持久化到管理清单。重启会创建新实例，不迁移旧队列或自动重放外部调用。主直播页仍连接时可重新提供此前验证过的组件声明。

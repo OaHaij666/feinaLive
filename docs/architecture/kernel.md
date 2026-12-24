@@ -14,8 +14,8 @@ Kernel 在一个 Python 进程、一条 asyncio 事件循环内管理可信插�
 
 | 调用 | 约定 |
 | --- | --- |
-| `await kernel.load(PluginClass)` | 注册并请求启用。依赖不足时等待，补齐后按拓扑序启动 |
-| `kernel.status(id)` | 只读快照，含 `id`、`state`、`missing` 和 `error`。后两者分别表示缺少的服务键和异常类型 |
+| `await kernel.load(PluginClass, enabled=True)` | 默认请求启用，依赖不足时等待。传 `enabled=False` 只登记定义，不构造实例、不运行 `setup` |
+| `kernel.status(id)` | 只读快照，含 `id`、`state`、`missing`、`error` 和 `blocked`。清理失败时 `blocked` 为真，禁止重新启用或卸载 |
 | `kernel.listeners(EventType)` | 事件监听器快照，包含插件 ID、回调名，优先级为 `None` |
 | `kernel.hooks(key)` | Hook 快照，包含插件 ID、回调名与优先级，按实际执行顺序排列 |
 | `kernel.require(Service)` | 装配层读取当前已发布的单一服务。服务不可用时抛 `LookupError` |

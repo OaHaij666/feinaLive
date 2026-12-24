@@ -19,8 +19,8 @@
 | `live`、`text`、`voice`、`tools`、`avatar`、`playout` | 自身与 `config`，禁止相互导入 |
 | `studio` | 领域模块、`config` 与 `contracts`，提供组合业务和工作台视图 |
 | `plugins` | 内核、契约、配置、领域模块与 `studio`，登记各项能力和资源 |
-| `gateway` | `studio`、领域类型和 `config`，负责 HTTP 与 WebSocket |
-| `hosting` | `kernel`、`plugins`、`studio`、`gateway`，选择内置定义、装配网关和管理监听端口 |
+| `gateway` | `studio`、领域类型、`config` 和 `contracts`，负责 HTTP 与 WebSocket |
+| `hosting` | `kernel`、`contracts`、`plugins`、`studio`、`gateway`，选择内置定义、装配网关和管理监听端口 |
 
 [边界测试](../tests/test_boundaries.py) 随迁移更新。跨插件协作通过契约和显式依赖完成。查看[启动实例与替换服务](plugin-development/studio.md)。不要在插件中保存全局 Context，或把某次激活的服务实例缓存到下一次激活。浏览器组件的资源由页面管理，叠加层和数字人不能请求管理接口。
 
@@ -37,7 +37,7 @@
 ```powershell
 $env:PYTHONPATH = 'src'
 .venv/Scripts/python.exe -X utf8 -m unittest discover -s tests -p 'test_kernel*.py' -v
-.venv/Scripts/python.exe -X utf8 -m unittest tests.test_plugin_config tests.test_tool_retirement tests.test_studio_plugins -v
+.venv/Scripts/python.exe -X utf8 -m unittest tests.test_plugin_config tests.test_tool_retirement tests.test_studio_plugins tests.test_plugin_management -v
 .venv/Scripts/python.exe -X utf8 -m unittest discover -s tests -v
 .venv/Scripts/ruff.exe check .
 .venv/Scripts/ruff.exe format --check .
@@ -55,4 +55,4 @@ git diff --check
 .venv/Scripts/python.exe -X utf8 scripts/package.py
 ```
 
-浏览器回归使用 Windows、系统音色、THA3、Edge、Node 和可由 `require` 找到的 Playwright。测试使用临时数据目录，本地模型替身和 19384 至 19386 端口，截图写到 `var/`。源码分发包位于 `var/dist`，不含虚拟环境、模型、凭据或运行数据。改动文档目录后检查包内链接和 [上游许可](NOTICE-avatar.md)。
+浏览器回归使用 Windows、系统音色、THA3、Edge、Node 和可由 `require` 找到的 Playwright。测试使用临时数据目录，本地模型替身和 19384 至 19386 端口，截图写到 `var/`。随后使用全新的临时目录重新启动，在两个窗口验证配置的备份与恢复。源码分发包位于 `var/dist`，不含虚拟环境、模型、凭据或运行数据。改动文档目录后检查包内链接和 [上游许可](NOTICE-avatar.md)。

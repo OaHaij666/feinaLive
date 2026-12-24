@@ -29,6 +29,21 @@
 {"kind":"gift","user":"夏日汽水","text":"星星 × 3","event_id":"gift-123"}
 ```
 
+## 插件管理接口
+
+仅管理端提供以下接口。直播页和数字人页面不能发起管理操作。`GET /api/state` 的 `platforms` 列出可连接的平台，直播接入停用时为空。
+
+| 路由 | 语义 |
+| --- | --- |
+| `GET /api/plugins` | 返回 `revision`、`items`、插件文件故障 `issue` 和业务配置修复建议 `repair` |
+| `PUT /api/plugins/{id}` | 提交当前 `revision`、布尔值 `enabled` 与可选实现键 `implementation`。已选启用且启动失败时，再次提交启用可重试 |
+| `POST /api/plugins/restore` | 提交 `revision`，仅在插件文件异常时备份并恢复默认选择 |
+| `POST /api/plugins/repair-settings` | 提交 `revision`，仅在配置校验失败时备份并重置异常分区。`repair.sections` 为 `null` 表示原文件整体无法解析 |
+
+`items` 的每项含 `id`、`title`、`group`、`description`、`enabled`、`protected`、`implementation`、`choices`、`state`、`error`、`blocked`、`provides`、`dependencies`、`dependents`、`missing` 和 `affected`。后四项分别为直接上游、直接下游、不可用上游和停用时会受影响的运行中下游。`enabled` 记录启动偏好，`state` 记录实际状态。插件启动或释放失败时，返回的最新快照中会出现 `failed`，调用方应检查 `blocked` 和 `error`。
+
+写入成功返回新快照。受保护插件返回 `403`，未知插件返回 `404`，版本冲突、文件变化或清理锁定返回 `409`，格式或实现键错误返回 `422`，文件不可写返回 `503`。客户端遇到冲突应重新读取并确认操作，禁止自动重放。调用示例见[宿主决策记录](../decisions/005-plugin-management.md)。
+
 ## 服务停用与超时
 
 - 缺少本次操作所需的服务时返回 `503`。`GET /api/state` 仍可读取可用服务的状态，离线工具返回空目录。网关本身停用期间，宿主保留端口，HTTP 返回 `503`，已建立的 WebSocket 用 `1012` 关闭。

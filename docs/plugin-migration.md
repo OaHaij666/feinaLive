@@ -14,14 +14,15 @@
 | 6 | 应用装配与管理 | 根据配置选择插件，管理端显示依赖和失败原因，可操作启停。三个端口和浏览器组件边界不变 |
 | 7–9 | 通用 Agent Harness、Memory、主播与游戏场景 | 分别设计和验收。先在无直播插件的模拟环境完成任务，再验证记忆与场景扩展 |
 
-## 已交付第 1 至 5 项
+## 已交付第 1 至 6 项
 
 - [内核](../src/feina/kernel/__init__.py) 与[生命周期测试](../tests/test_kernel_lifecycle.py)验证激活隔离、回滚、依赖变化和逆序清理。[通信测试](../tests/test_kernel_dispatch.py)覆盖事件并发、Hook 顺序、拒绝短路、卸载与取消。
 - [配置测试](../tests/test_plugin_config.py)验证区段归属、卸载保护、旧实例拒绝写盘和凭据独立启停。配置文件仍使用原有八个区段。
 - [MCP 集成](../tests/test_kernel_mcp.py)使用正式工具插件与本机 Streamable HTTP 服务。可控的连接替身覆盖中断、重试和在途应答。[工具退出测试](../tests/test_tool_retirement.py)覆盖超时、策略等待期间换实例和未确认退出。
 - [工作台回归](../tests/test_studio_plugins.py)逐个启停内置插件，验证已连接页面、配置更新、模型提议、手动执行、渲染和播放的行为。`run.py` 和 `build` 共用一条插件装配路径。
 - [浏览器验收](../tests/browser.py)启动三个独立端口，检查真实页面、主窗口接替、语音播放、模型替身和 THA3。外部直播间、真实付费账户和 OBS 合成保留为人工验收。
+- [管理接口测试](../tests/test_plugin_management.py)验证按配置冷启动、受信任实现切换、依赖恢复、并发写入、故障重试、退出锁定和修复备份。[管理页面](../web/control/plugins.js)支持筛选、依赖跳转和影响确认。[双窗口恢复测试](../tests/recovery.cjs)从两份损坏配置启动，依次恢复插件选择及异常分区。
 
-## 下一项是第 6 项
+## 下一项是通用 Agent Harness
 
-当前由 [BUILTINS](../src/feina/hosting/build.py) 固定选择内置插件，启停与替换使用 Python 接口。见[工作台插件实操](plugin-development/studio.md)。下一项增加按配置选择实现、管理端依赖与故障展示、启停操作。需要验证错误配置仍有修复入口，并确保只有管理端可以操作。Agent Core、Memory 和场景策略仍各自独立设计。
+第 7 项先设计通用运行循环、任务和工具调用边界，在不依赖真实直播平台的环境中验证。Memory 和场景策略保留给后续独立迭代。已交付的工作台继续支持手动排练。

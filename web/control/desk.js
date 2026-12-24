@@ -1,3 +1,4 @@
+import { pluginDesk } from './plugins.js'
 import { toolPolicy } from './policy.js'
 import { inspector } from './inspector.js'
 import { $, el, connect } from '/shared/net.js'
@@ -26,7 +27,11 @@ $('monitor').onload = () => {
       new URL(mediaURL).origin,
     )
 }
+const pages = [...document.querySelectorAll('[data-page]')].map(
+  (btn) => btn.dataset.page,
+)
 const introductions = {
+  plugins: '查看插件依赖，调整直播时启用的功能。',
   sound: '预览表情与动作，调整声音和独立画面输出。',
   tools: '调试工具、连接 MCP 服务，管理观众可以点播的歌曲。',
   settings: '设定主播的说话风格，连接语言模型和语音服务。',
@@ -34,6 +39,10 @@ const introductions = {
 function go(page) {
   const studio = page === 'studio'
   for (const key of ['join', 'roomTitle', 'session']) $(key).hidden = !studio
+  $('pluginAlert').hidden =
+    page === 'plugins' || $('pluginAlert').dataset.show !== 'yes'
+  if (page === 'plugins')
+    manager.refresh().catch((error) => notice(error.message, true))
   $('intro').hidden = studio
   $('intro').textContent = introductions[page] || ''
   document.querySelector('.banner').classList.toggle('compact', !studio)
@@ -65,8 +74,7 @@ for (const b of document.querySelectorAll('[data-page]'))
   b.onclick = () => go(b.dataset.page)
 window.addEventListener('hashchange', () => {
   const page = location.hash.slice(1)
-  if (['studio', 'settings', 'sound', 'tools'].includes(page) && $(page).hidden)
-    go(page)
+  if (pages.includes(page) && $(page).hidden) go(page)
 })
 function edited() {
   const layout = stage.snapshot()
@@ -94,6 +102,13 @@ for (const [k, name] of Object.entries(names)) {
   b.disabled = true
   b.onclick = () => stage.add(k)
   $('palette').append(b)
+}
+function syncLayout(layout) {
+  if (
+    !current ||
+    ($('save').disabled && JSON.stringify(published) !== JSON.stringify(layout))
+  )
+    load(layout)
 }
 function load(initial) {
   published = initial
@@ -285,6 +300,17 @@ const showPolicy = toolPolicy(refresh)
 async function refresh() {
   const s = await api('state')
   screenCount(s.screens)
+  const platforms = s.platforms
+  for (const option of $('platform').options)
+    option.disabled = !platforms.includes(option.value)
+  if (platforms.length && !platforms.includes($('platform').value)) {
+    $('platform').value = platforms[0]
+    $('platform').onchange()
+  }
+  $('platform').disabled = !platforms.length
+  $('joinButton').disabled = !platforms.length
+  if (!platforms.length) $('roomTitle').textContent = '直播接入已停用'
+  else if (!s.session) $('roomTitle').textContent = '未连接直播间'
   mediaURL = `http://${location.hostname}:${s.ports.portrait}/`
   $('portrait').href = $('avatarURL').value = mediaURL
   $('screen').href = $('overlayURL').value =
@@ -306,19 +332,25 @@ async function refresh() {
     args()
   }
   showPolicy(s.execution, tools)
+  if (!tools.length) $('call').disabled = true
 }
+let screensOnline = true
 function status(value) {
   connected = value
-  $('online').textContent = value ? '本机已连接' : '正在重连'
+  $('online').textContent = value
+    ? '本机已连接'
+    : screensOnline
+      ? '正在重连'
+      : '页面连接已停用'
   $('online').classList.toggle('ok', value)
   if (!value) $('emit').disabled = true
 }
-connect(
+const connection = connect(
   ({ type, body }) => {
     switch (type) {
       case 'init':
         status(true)
-        if (!current || $('save').disabled) load(body.layout)
+        syncLayout(body.layout)
         for (const [kind, value] of Object.entries(body.values))
           stage.mirror({ kind, value })
         feed(body.session)
@@ -355,13 +387,55 @@ connect(
   },
   () => status(false),
 )
-action(async () => {
-  const [config] = await Promise.all([api('settings'), refresh()])
+let configured = false
+async function configure() {
+  if (configured) return
+  const config = await api('settings')
+  if (configured) return
   properties.scenes(config.current.scenes.layouts)
   setup(config, go)
+  syncLayout(config.current.layout)
+  configured = true
+}
+const manager = pluginDesk(go, async (snapshot, first) => {
+  const items = new Map(snapshot.items.map((item) => [item.id, item]))
+  const active = (id) => items.get(id).state === 'active'
+  screensOnline = active('screens')
+  if (!screensOnline) {
+    connection.pause()
+    status(false)
+  } else connection.resume()
+  for (const [id, selectors] of Object.entries({
+    broadcast: ['#say', '#enqueue'],
+    voice: ['#preview'],
+    text: ['#generate'],
+    avatar: ['#perform', '#appearance button'],
+    'avatar-tools': ['#reset'],
+    library: ['#upload button'],
+    configuration: ['#profile', '#applyMcp', '#applyPolicy'],
+  })) {
+    for (const button of document.querySelectorAll(selectors.join(','))) {
+      if (button.id === 'generate' && !$('cancelGeneration').hidden) continue
+      button.disabled = !active(id)
+      if (button.disabled)
+        button.title = `请在插件管理中启用${items.get(id).title}`
+      else if (button.title.startsWith('请在插件管理')) button.title = ''
+    }
+  }
+  $('applyMcp').textContent = active('mcp') ? '保存并连接' : '保存连接配置'
+  if (!first) await refresh()
+  if (active('configuration')) await configure()
+})
+async function start() {
   const hash = location.hash.slice(1)
-  go(['studio', 'sound', 'tools', 'settings'].includes(hash) ? hash : 'studio')
-  setInterval(() => {
-    if (!document.hidden) refresh().catch(() => {})
-  }, 1600)
-})()
+  const initial = pages.includes(hash) ? hash : 'studio'
+  await Promise.all([manager.refresh(), refresh()])
+  if ($('pluginAlert').dataset.show === 'yes') go('plugins')
+  else if (initial !== 'studio' && location.hash.slice(1) === hash) go(initial)
+}
+start().catch((error) => notice(error.message, true))
+setInterval(() => {
+  if (document.hidden) return
+  refresh().catch(() => {})
+  manager.refresh().catch(() => {})
+}, 2000)

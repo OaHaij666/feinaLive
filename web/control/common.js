@@ -51,6 +51,11 @@ export function fill(node, map) {
 }
 export function icons() {
   const icons = {
+    plug: 'M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v3',
+    diagram:
+      'M3 10h5v5H3zM16 3h5v5h-5zM16 16h5v5h-5zM8 12.5h4V5.5h4M12 12.5v6h4',
+    refresh: 'M20 10a8 8 0 1 0-1.7 7M20 4v6h-6',
+    find: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
     copy: 'M10 9h9q2 0 2 2v8q0 2-2 2h-9q-2 0-2-2v-8q0-2 2-2zM4 15H3V5q0-2 2-2h10v2',
     image:
       'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2zM3 17l6-6 6 6 3-3 3 3M14 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0',

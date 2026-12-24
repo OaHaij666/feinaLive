@@ -103,7 +103,7 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-async def exercise(data, model):
+async def exercise(data, model, script="check.cjs"):
     from feina.hosting.diagnostics import diagnostics
     from feina.hosting.server import serve
 
@@ -126,7 +126,7 @@ async def exercise(data, model):
                     raise RuntimeError("Server unavailable")
             await asyncio.to_thread(
                 subprocess.run,
-                ["node", "tests/check.cjs"],
+                ["node", f"tests/{script}"],
                 cwd=ROOT,
                 env={
                     **os.environ,
@@ -144,6 +144,19 @@ async def exercise(data, model):
                 pass
 
 
+async def recovery(data, model):
+    data.mkdir()
+    plan = b'{"implementations":{"live":"not-installed"}}'
+    settings = json.dumps({"tools": {"limit": -1}, "profile": {"name": "Kept"}}).encode()
+    (data / "plugins.json").write_bytes(plan)
+    (data / "settings.json").write_bytes(settings)
+    await exercise(data, model, "recovery.cjs")
+    for name, content in [("plugins", plan), ("settings", settings)]:
+        backups = list(data.glob(f"{name}.*.bak"))
+        if len(backups) != 1 or backups[0].read_bytes() != content:
+            raise AssertionError(f"missing or incorrect {name} backup")
+
+
 if __name__ == "__main__":
     with (
         tempfile.TemporaryDirectory() as folder,
@@ -154,5 +167,6 @@ if __name__ == "__main__":
         try:
             loop = asyncio.SelectorEventLoop if sys.platform == "win32" else None
             asyncio.run(exercise(Path(folder), model), loop_factory=loop)
+            asyncio.run(recovery(Path(folder) / "recovery", model), loop_factory=loop)
         finally:
             model.shutdown()

@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/shell.css" />
     <link rel="stylesheet" href="/desk.css" />
     <link rel="stylesheet" href="/responsive.css" />
+    <link rel="stylesheet" href="/plugins.css" />
     <link rel="stylesheet" href="/shared/stage.css" />
     <script type="module" src="/desk.js"></script>
   </head>
@@ -28,6 +29,7 @@
           <button data-page="settings">
             <i data-icon="sliders"></i>服务与角色
           </button>
+          <button data-page="plugins"><i data-icon="plug"></i>插件管理</button>
         </nav>
         <div class="line links">
           <span class="dot" id="online" role="status">正在连接</span>
@@ -69,6 +71,10 @@
           /><button class="main" id="joinButton">连接房间</button
           ><button type="button" id="leave" hidden>断开</button>
         </form>
+      </div>
+      <div id="pluginAlert" class="pluginAlert" hidden>
+        <span id="pluginAlertText"></span
+        ><button id="pluginFix">查看插件</button>
       </div>
       <article id="studio">
         <div class="grid">
@@ -528,6 +534,121 @@
           </div>
           <div class="stack" id="routes"></div>
         </div>
+      </article>
+      <article id="plugins" hidden>
+        <section class="pluginRecovery" id="pluginRecovery" hidden>
+          <div class="grow">
+            <h2 id="recoveryTitle"></h2>
+            <p id="recoveryReason"></p>
+          </div>
+          <button id="repairPlugins"></button>
+        </section>
+        <div class="pluginDesk">
+          <section
+            class="panel pluginDirectory"
+            aria-labelledby="directoryTitle"
+          >
+            <div class="line">
+              <h2 id="directoryTitle"><i data-icon="layers"></i>全部插件</h2>
+              <span class="grow" id="pluginCount"></span>
+              <button
+                id="reloadPlugins"
+                class="flat"
+                aria-label="刷新插件状态"
+                title="刷新插件状态"
+              >
+                <i data-icon="refresh"></i>
+              </button>
+            </div>
+            <div class="pluginFilters">
+              <label
+                ><i data-icon="find"></i
+                ><input
+                  id="pluginSearch"
+                  type="search"
+                  aria-label="搜索插件"
+                  placeholder="搜索名称或 ID"
+              /></label>
+              <select id="pluginFilter" aria-label="筛选状态">
+                <option value="all">全部状态</option>
+                <option value="active">运行中</option>
+                <option value="waiting">等待依赖</option>
+                <option value="disabled">已停用</option>
+                <option value="failed">有故障</option>
+              </select>
+            </div>
+            <select id="pickPlugin" aria-label="选择插件"></select>
+            <div id="pluginList"></div>
+            <p id="pluginEmpty" hidden>
+              没有符合条件的插件。<button class="flat" id="clearFilter">
+                清除筛选
+              </button>
+            </p>
+          </section>
+          <section
+            class="panel pluginInfo"
+            id="pluginInfo"
+            aria-labelledby="pluginName"
+            hidden
+          >
+            <div class="pluginLead">
+              <div class="pluginEmblem" aria-hidden="true">
+                <img src="/shared/wing.svg" alt="" />
+              </div>
+              <div class="grow">
+                <div class="line wrap">
+                  <h2 id="pluginName"></h2>
+                  <span id="pluginStatus" class="pluginStatus"></span>
+                </div>
+                <span id="pluginId"></span>
+              </div>
+              <span id="pluginLock" class="tag" hidden>宿主保护</span>
+              <button id="togglePlugin"></button>
+            </div>
+            <p id="pluginDescription"></p>
+            <div id="pluginProblem" role="status" hidden></div>
+            <div id="pluginVariants" class="line" hidden>
+              <label for="pluginVariant">接入方式</label>
+              <select id="pluginVariant" class="grow"></select>
+              <button id="applyVariant">切换实现</button>
+            </div>
+            <div class="line graphTitle">
+              <h2><i data-icon="diagram"></i>依赖关系</h2>
+              <p>点击相邻插件查看详情</p>
+            </div>
+            <div class="pluginMap">
+              <div class="mapLegend">
+                <span>依赖的插件</span><span>当前插件</span
+                ><span>使用它的插件</span>
+              </div>
+              <div id="pluginGraph">
+                <svg id="pluginWires" aria-hidden="true"></svg>
+                <div id="upstream" class="mapColumn"></div>
+                <div id="mapFocus"></div>
+                <div id="downstream" class="mapColumn"></div>
+              </div>
+            </div>
+            <div class="pluginMeta">
+              <strong>提供服务</strong><span id="pluginProvides"></span>
+            </div>
+            <div class="pluginMeta">
+              <strong>启动偏好</strong><span id="pluginIntent"></span>
+            </div>
+          </section>
+        </div>
+        <dialog
+          id="pluginConfirm"
+          aria-labelledby="changeTitle"
+          aria-describedby="changeDetail"
+        >
+          <h2 id="changeTitle"></h2>
+          <p id="changeDetail"></p>
+          <div id="changeImpact"></div>
+          <div class="line">
+            <button id="cancelChange" autofocus>取消</button
+            ><button id="confirmChange" class="main"></button>
+          </div>
+        </dialog>
       </article>
     </main>
     <div id="toast" role="status" hidden></div>

@@ -138,7 +138,7 @@ export function setup(config, go) {
       servers[name] = url
     }
     await put('mcp', { servers })
-    notice('已更新连接')
+    notice('连接配置已保存')
   })
   fill($('mood'), moods)
   fill($('rest'), moods)

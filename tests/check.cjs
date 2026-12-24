@@ -95,9 +95,84 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
     assert.deepEqual(await styles(a), await styles(l))
     await v.screenshot({ path: 'var/portrait.png', omitBackground: true })
     for (const i of [1, 2])
-      for (const route of ['state', 'settings', 'room'])
+      for (const route of ['state', 'settings', 'room', 'plugins'])
         assert.equal((await fetch(url(i) + 'api/' + route)).status, 404)
     console.log('3 surfaces ready')
+    await a.click('[data-page=plugins]')
+    const plugin = (id) => a.click(`[data-plugin="${id}"]`)
+    const verify = (id, state) =>
+      a.waitForFunction(
+        ([key, value]) =>
+          document.getElementById('pluginId').textContent === key &&
+          document.getElementById('pluginStatus').dataset.state === value,
+        [id, state],
+      )
+    const toggle = async () => {
+      await a.click('#togglePlugin')
+      await a.click('#confirmChange')
+    }
+    await verify('tools', 'active')
+    const beforeTools = (await api('state')).tools.map((t) => t.name).sort()
+    assert(beforeTools.includes('ui.music.request'))
+    await a.locator('#pluginWires path').first().waitFor({ state: 'attached' })
+    assert.equal(await a.locator('#pluginList button').count(), 18)
+    await a.screenshot({ path: 'var/plugins.png', fullPage: true })
+    await a.click('#togglePlugin')
+    assert((await a.textContent('#changeImpact')).includes('组件工具'))
+    await a.click('#cancelChange')
+    await verify('tools', 'active')
+    await toggle()
+    await verify('tools', 'disabled')
+    assert.equal((await api('state')).tools.length, 0)
+    await a.click('[data-target="component-tools"]')
+    await verify('component-tools', 'waiting')
+    assert((await a.textContent('#pluginProblem')).includes('工具目录'))
+    await a.click('[data-target=tools]')
+    await toggle()
+    await verify('tools', 'active')
+    assert.deepEqual(
+      (await api('state')).tools.map((t) => t.name).sort(),
+      beforeTools,
+    )
+    await a.fill('#pluginSearch', 'live')
+    await verify('live', 'active')
+    for (const key of ['rehearsal', 'default']) {
+      await a.selectOption('#pluginVariant', key)
+      await a.click('#applyVariant')
+      await a.click('#confirmChange')
+      await a.waitForFunction(
+        (disabled) =>
+          document.querySelector('#platform option[value=bilibili]')
+            .disabled === disabled,
+        key === 'rehearsal',
+      )
+    }
+    await a.fill('#pluginSearch', '')
+    await plugin('gateway')
+    assert(await a.isHidden('#togglePlugin'))
+    await plugin('voice')
+    await toggle()
+    await verify('voice', 'disabled')
+    await a.selectOption('#pluginFilter', 'waiting')
+    await verify('broadcast', 'waiting')
+    await a.click('[data-target=voice]')
+    await toggle()
+    await verify('voice', 'active')
+    await plugin('tools')
+    await a.setViewportSize({ width: 375, height: 812 })
+    await a.screenshot({ path: 'var/plugins-mobile.png', fullPage: true })
+    await a.selectOption('#pickPlugin', 'lip-sync')
+    await verify('lip-sync', 'active')
+    assert(
+      await a.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    )
+    await a.setViewportSize({ width: 1440, height: 940 })
+    await a.click('[data-page=studio]')
+    console.log(
+      'plugin graph, confirmation, live implementations, dependency recovery and mobile OK',
+    )
     await a.click('#joinButton')
     await a.fill('#message', '飞娜，晚上好呀！')
     await a.click('#emit')
@@ -496,7 +571,7 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
     await a.click('[data-page=studio]')
     await a.setViewportSize({ width: 375, height: 812 })
     await a.screenshot({ path: 'var/mobile.png', fullPage: true })
-    for (const section of ['tools', 'sound', 'settings', 'studio']) {
+    for (const section of ['tools', 'sound', 'settings', 'plugins', 'studio']) {
       await a.click(`[data-page=${section}]`)
       assert(
         await a.evaluate(

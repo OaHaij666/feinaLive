@@ -44,7 +44,8 @@ class StudioPlugins(unittest.IsolatedAsyncioTestCase):
 
     async def test_settings_round_trip_and_credentials_dependencies(self):
         self.assertEqual(
-            set(SCHEMAS), {"profile", "layout", "scenes", "tools", "mcp", "text", "voice", "avatar"}
+            set(SCHEMAS),
+            {"profile", "layout", "scenes", "tools", "mcp", "text", "voice", "avatar", "memory"},
         )
         self.assertEqual(self.s.settings.store["avatar"].driver, "puppet")
         await self.s.settings.update("profile", {"name": "demo"})

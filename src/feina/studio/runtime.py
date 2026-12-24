@@ -5,9 +5,11 @@ from contextlib import contextmanager
 from feina.avatar import Performance
 from feina.avatar.stage import Stage
 from feina.config import Store
+from feina.contracts.show import Director
 from feina.contracts.tools import ToolCalls
 from feina.live import Session
 from feina.playout import Playback
+from feina.studio.roles import Options
 from feina.text import Generator
 from feina.tools import Registry, Rules
 from feina.tools.components import ComponentTools
@@ -38,6 +40,7 @@ class Studio(View):
     stage = Service(Stage)
     library = Service(Library)
     broadcast = Service(Broadcast)
+    director = Service(Director)
 
     def __init__(self, lookup, ports, catalogs, list_voices):
         super().__init__(lookup)
@@ -64,6 +67,7 @@ class Studio(View):
         stage = self.optional(Stage)
         mcp = self.optional(Connections)
         tools = self.optional(Registry)
+        director = self.optional(Director)
         return dict(
             ports=self.ports,
             session=room.active if room else None,
@@ -78,6 +82,7 @@ class Studio(View):
             if tools
             else dict(active={}, recent=[], groups={}, rules=Rules().model_dump()),
             tracks=self.tracks(),
+            scene=director.snapshot() if director else {"run": None, "activities": {}, "lines": []},
         )
 
     def public(self, owner):
@@ -92,6 +97,20 @@ class Studio(View):
             tracks=self.tracks(),
             screens=len(self.screens.players),
         )
+
+    def scene_state(self):
+        director = self.optional(Director)
+        return director.snapshot() if director else {"run": None, "activities": {}, "lines": []}
+
+    async def start_scene(self, body):
+        options = body if isinstance(body, Options) else Options.model_validate(body)
+        return await self.director.start(options)
+
+    async def stop_scene(self, run=None):
+        return await self.director.stop(run)
+
+    async def control_scene(self, run, target, action):
+        return await self.director.control(run, target, action)
 
     async def switch(self, room=None, expected=None):
         session = self.room
@@ -132,7 +151,12 @@ class Studio(View):
         active = self.room.active
         if not active or active["id"] != sid or active["platform"] not in ("simulated", "douyin"):
             raise ValueError("当前场次不接受注入")
-        return self.room.accept(sid, message)
+        accepted = self.room.accept(sid, message)
+        if accepted:
+            director = self.optional(Director)
+            if director:
+                director.receive(message.kind, message.user, message.text, message.kind)
+        return accepted
 
     async def generate(self, text):
         request = prepare(self.settings.store["profile"], text, (), (), None)

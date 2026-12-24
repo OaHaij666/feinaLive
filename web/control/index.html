@@ -29,6 +29,7 @@
           <button data-page="settings">
             <i data-icon="sliders"></i>服务与角色
           </button>
+          <button data-page="activities"><i data-icon="star"></i>智能活动</button>
           <button data-page="plugins"><i data-icon="plug"></i>插件管理</button>
         </nav>
         <div class="line links">
@@ -363,6 +364,40 @@
               </div>
             </section>
           </div>
+        </div>
+      </article>
+      <article id="activities" hidden>
+        <div class="activityIntro">
+          <div>
+            <p class="activityKicker">SCENE DIRECTOR</p>
+            <h2>让主播自己开始一件事</h2>
+            <p>活动各自拥有上下文和节奏。先用排练模式观察协作，再给需要的活动开放模型与工具。</p>
+          </div>
+          <div class="activityOrb" aria-hidden="true"><span></span><i></i><b></b></div>
+        </div>
+        <div class="grid equal activityGrid">
+          <section class="panel stack activityForm">
+            <div class="toolbar"><h2><i data-icon="star"></i>启动场景</h2><span id="activityState" class="tag">未启动</span></div>
+            <label>运行模式<select id="activityMode"><option value="rehearsal">离线排练 · 不调用模型</option><option value="model">模型驱动 · 使用已授权工具</option></select></label>
+            <div class="line wrap activityChecks">
+              <label class="check"><input id="activityGame" type="checkbox" checked />启动游戏活动</label>
+              <label class="check"><input id="activitySpeak" type="checkbox" />允许主播送播</label>
+            </div>
+            <label>游戏目标<textarea id="activityGoal" rows="3" maxlength="500">观察局面，自己选择策略并推进游戏。</textarea></label>
+            <label>角色笔记<textarea id="activityMemory" rows="2" maxlength="2000" placeholder="只保存你明确写下的长期偏好…"></textarea></label>
+            <button id="saveMemory" class="flat">保存角色笔记</button>
+            <details class="options">
+              <summary>给活动开放工具</summary>
+              <div class="toolScope"><div><strong>主播活动</strong><p>只授予互动和表达需要的工具。</p><div id="hostTools" class="toolChecks"></div></div><div><strong>游戏活动</strong><p>只授予游戏操作需要的工具。</p><div id="gameTools" class="toolChecks"></div></div></div>
+            </details>
+            <div class="line wrap activityActions"><button id="activityStart" class="main"><i data-icon="star"></i>启动活动</button><button id="activityStop" class="flat" disabled>停止场景</button></div>
+            <p class="hint"><i data-icon="info"></i><span>停止会回收活动会话。工具超时后不会自动重放。</span></p>
+          </section>
+          <section class="panel stack activityMonitor">
+            <div class="toolbar"><h2><i data-icon="chat"></i>活动现场</h2><span class="grow"></span><span id="activityRun" class="activityRun"></span></div>
+            <div id="activityCards" class="activityCards"><div class="activityEmpty">启动后，这里会出现主播和游戏的独立活动。</div></div>
+            <div class="activityTranscript"><div class="line"><strong>最近发生</strong><span class="grow"></span><span id="activityLineCount">0 条</span></div><ol id="activityLines"></ol></div>
+          </section>
         </div>
       </article>
       <article id="tools" hidden>

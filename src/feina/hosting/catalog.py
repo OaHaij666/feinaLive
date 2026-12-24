@@ -3,7 +3,12 @@
 from dataclasses import dataclass
 
 from feina.kernel import Plugin
+from feina.plugins.activities import ActivityPlugin
+from feina.plugins.agent import DefaultLoopPlugin, HarnessPlugin
+from feina.plugins.agent_text import TextModelPlugin
 from feina.plugins.base import Configuration, CredentialsPlugin, schemas_for
+from feina.plugins.cognition import ActionPlugin, AttentionPlugin, PerceptionPlugin, ReflexPlugin
+from feina.plugins.memory import MemoryPlugin
 from feina.plugins.models import TextPlugin, VoicePlugin
 from feina.plugins.production import (
     AvatarPlugin,
@@ -15,6 +20,7 @@ from feina.plugins.production import (
     RehearsalLive,
     ScreensPlugin,
 )
+from feina.plugins.scene import SceneAgentPlugin, SceneBroadcastPlugin, ScenePlugin
 from feina.plugins.tools import AvatarTools, ComponentPlugin, MCPPlugin, SystemTools, ToolsPlugin
 from feina.studio.runtime import Studio
 
@@ -52,6 +58,29 @@ class Feature:
 
 
 FEATURES = (
+    Feature(
+        MemoryPlugin, "角色笔记", "智能体", "保存可编辑的角色笔记，不自动把模型内容写入长期记忆。"
+    ),
+    Feature(ActivityPlugin, "活动调度", "智能体", "管理主播、游戏和其他活动的启停、暂停与切换。"),
+    Feature(ActionPlugin, "行动仲裁", "智能体", "按资源协调活动与反射动作，未知结果需要人工确认。"),
+    Feature(ReflexPlugin, "即时反射", "智能体", "在模型思考前执行高优先级反应并管理冷却。"),
+    Feature(AttentionPlugin, "注意力路由", "智能体", "将过期、重复和不同重要度的信息投递到活动。"),
+    Feature(PerceptionPlugin, "感知管线", "智能体", "统一接收外部信号，先反射再决定是否唤醒活动。"),
+    Feature(
+        TextModelPlugin,
+        "Agent 文本适配",
+        "智能体",
+        "把通用 Agent 决策连接到当前语言模型与工具目录。",
+    ),
+    Feature(
+        DefaultLoopPlugin, "Agent 默认循环", "智能体", "调用模型、执行工具并在同一会话中继续推理。"
+    ),
+    Feature(HarnessPlugin, "Agent 会话", "智能体", "为活动提供可替换的通用 Agent Harness。"),
+    Feature(ScenePlugin, "主播场景导演", "直播互动", "组合主播与游戏活动，处理战报、弹幕和表现。"),
+    Feature(SceneAgentPlugin, "场景模型桥", "智能体", "将场景活动连接到可替换 Agent Harness。"),
+    Feature(
+        SceneBroadcastPlugin, "场景播出桥", "模型与播出", "将场景产生的台词连接到当前播报队列。"
+    ),
     Feature(
         Configuration,
         "工作台配置",

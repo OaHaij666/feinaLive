@@ -9,7 +9,7 @@ const labels = {
   starting: '启动中',
   stopping: '停止中',
 }
-const groups = ['直播互动', '模型与播出', '工具', '数字人', '工作台', '宿主']
+const groups = ['直播互动', '模型与播出', '工具', '数字人', '智能体', '工作台', '宿主']
 const status = (node, item) => {
   node.dataset.state = item.state
   node.textContent = labels[item.state]

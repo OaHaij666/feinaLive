@@ -60,17 +60,29 @@ class Management(unittest.IsolatedAsyncioTestCase):
         with patch.object(MCPPlugin, "setup", side_effect=AssertionError("must stay off")) as setup:
             async with self.open() as app:
                 items = by_id(await self.snapshot())
-                self.assertEqual(len(items), 18)
+                self.assertEqual(len(items), 30)
                 self.assertEqual(items["mcp"]["state"], "disabled")
                 self.assertEqual(items["broadcast"]["state"], "waiting")
                 self.assertEqual(items["broadcast"]["missing"], ["voice"])
                 self.assertTrue(items["broadcast"]["enabled"])
                 self.assertEqual(
                     set(items["tools"]["dependents"]),
-                    {"system-tools", "avatar-tools", "component-tools", "mcp"},
+                    {
+                        "system-tools",
+                        "avatar-tools",
+                        "component-tools",
+                        "mcp",
+                        "actions",
+                        "agent-text",
+                        "agent-loop",
+                        "scene",
+                    },
                 )
                 self.assertIn("voice", items["broadcast"]["dependencies"])
-                self.assertEqual(items["credentials"]["affected"], ["text"])
+                self.assertEqual(
+                    items["credentials"]["affected"],
+                    ["text", "agent-text", "agent-loop", "scene-agent", "agent-harness"],
+                )
                 self.assertNotIn("mcp", items["tools"]["affected"])
                 with self.assertRaises(LookupError):
                     app.kernel.require(Connections)

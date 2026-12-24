@@ -521,3 +521,60 @@
   font-size: 12px;
   font-weight: 400;
 }
+
+.activityIntro {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 142px;
+  margin-bottom: 18px;
+  padding: 26px 30px;
+  overflow: hidden;
+  border: 1px solid #d9d2ff;
+  border-radius: 24px;
+  background: linear-gradient(110deg, #ffffffdc, #f7f4ffdd 56%, #edf8ffdd);
+  box-shadow: 0 16px 42px #547fe014;
+}
+.activityIntro h2 { margin: 2px 0 8px; font-size: clamp(24px, 3vw, 34px); color: #29467c; letter-spacing: -.04em; }
+.activityIntro p:not(.activityKicker) { max-width: 560px; color: #63799c; }
+.activityKicker { margin: 0; color: #8d7be8; font-size: 11px; font-weight: 800; letter-spacing: .18em; }
+.activityOrb { position: relative; width: 118px; height: 118px; margin-right: 7%; border: 1px solid #bfc9ff; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #fff, #e8e2ff 48%, #d6efff); box-shadow: 0 0 0 14px #ffffff52, 0 0 50px #9a91f655; }
+.activityOrb:before, .activityOrb:after { content: ''; position: absolute; inset: 19px; border: 1px dashed #9b8df0; border-radius: 50%; transform: rotate(31deg) scaleX(1.55); }
+.activityOrb:after { inset: 30px 9px; transform: rotate(-33deg) scaleX(1.16); border-color: #77bbf3; }
+.activityOrb span, .activityOrb i, .activityOrb b { position: absolute; display: block; border-radius: 50%; background: #fff; box-shadow: 0 1px 8px #6a66c544; }
+.activityOrb span { width: 12px; height: 12px; top: 20px; right: 20px; background: #f0a9ef; }
+.activityOrb i { width: 8px; height: 8px; left: 20px; bottom: 28px; background: #7dc7ff; }
+.activityOrb b { width: 5px; height: 5px; left: 50px; top: 11px; background: #a493ff; }
+.activityGrid { align-items: start; }
+.activityForm, .activityMonitor { min-height: 520px; }
+.activityChecks { gap: 18px; }
+.check { display: inline-flex; flex-direction: row; align-items: center; gap: 7px; white-space: nowrap; }
+.check input { accent-color: #8d7be8; }
+.toolScope { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.toolScope p { margin: 3px 0 9px; color: var(--muted); font-size: 12px; }
+.toolChecks { display: grid; gap: 6px; max-height: 180px; overflow: auto; padding: 8px; border: 1px solid #e7e1ff; border-radius: 12px; background: #faf9ff; }
+.toolCheck { display: flex; align-items: center; gap: 7px; min-width: 0; font: 12px/1.35 Consolas, monospace; color: #56658f; }
+.toolCheck span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activityActions { margin-top: auto; padding-top: 10px; }
+.activityActions .main { background: linear-gradient(120deg, #7b72e8, #579ff0); }
+.activityRun { color: #8376c8; font-size: 12px; }
+.liveTag { color: #4b78da; background: #edf3ff; border-color: #bfd4ff; }
+.activityCards { display: grid; gap: 10px; }
+.activityCard { padding: 13px 14px; border: 1px solid #e0e8f9; border-radius: 16px; background: linear-gradient(120deg, #fff, #f8fbff); }
+.activityCardHead { display: flex; align-items: center; gap: 10px; }
+.activityCardHead strong { display: block; color: #294575; }
+.activityCardHead small { display: block; margin-top: 2px; color: #7890b1; font-size: 12px; }
+.activityIcon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 11px; color: #7c75df; background: #f0eeff; }
+.activityIcon svg { width: 18px; height: 18px; }
+.activityDot { width: 9px; height: 9px; border-radius: 50%; background: #aebdd1; }
+.activityDot.running { background: #62c6a2; box-shadow: 0 0 0 4px #e7f8f1; }
+.activityDot.paused { background: #f0b766; box-shadow: 0 0 0 4px #fff4df; }
+.activityDot.failed { background: #ed829d; box-shadow: 0 0 0 4px #ffedf2; }
+.activityCardActions { justify-content: flex-end; min-height: 28px; margin-top: 7px; }
+.activityCardActions button { padding: 4px 10px; font-size: 12px; }
+.activityError { color: #d76d83; font-size: 12px; }
+.activityEmpty, .activityQuiet { padding: 22px; border: 1px dashed #cfdcf2; border-radius: 16px; color: #7a91b3; background: #f8fbff99; text-align: center; }
+.activityTranscript { margin-top: auto; padding-top: 18px; border-top: 1px solid #e6edfa; }
+.activityTranscript ol { display: grid; gap: 8px; max-height: 190px; margin: 11px 0 0; padding: 0 0 0 21px; overflow: auto; color: #526c96; font-size: 13px; }
+.activityTranscript li::marker { color: #a292e6; font-size: 10px; }
+@media (max-width: 680px) { .activityIntro { padding: 21px; } .activityOrb { width: 76px; height: 76px; margin-right: 0; } .toolScope { grid-template-columns: 1fr; } }

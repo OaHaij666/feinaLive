@@ -8,6 +8,7 @@ from feina.avatar import Cue, Mood
 from feina.config import Record
 from feina.live import Message, Room
 from feina.playout import Buffer
+from feina.studio.roles import Options
 from feina.studio.screens import Screens
 from feina.voice import media_type
 from feina.voice.audio import describe
@@ -32,6 +33,12 @@ class Command(Record):
 
 class Invocation(Record):
     arguments: dict = Field(default_factory=dict)
+
+
+class SceneControl(Record):
+    run: str
+    target: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    action: Literal["pause", "resume", "stop", "start"]
 
 
 def outputs(app, s):
@@ -77,6 +84,22 @@ def controls(app, s):
                 409,
             )
         return saved
+
+    @app.get("/api/activities")
+    async def activities():
+        return s.director.snapshot()
+
+    @app.post("/api/activities/start")
+    async def start_activity(body: Options):
+        return await s.start_scene(body)
+
+    @app.post("/api/activities/stop")
+    async def stop_activity(body: dict | None = None):
+        return await s.stop_scene((body or {}).get("run"))
+
+    @app.post("/api/activities/control")
+    async def control_activity(body: SceneControl):
+        return await s.control_scene(body.run, body.target, body.action)
 
     @app.post("/api/room")
     async def connect(body: Room):

@@ -2,6 +2,8 @@
 
 [总览](README.md) · [下一章 · 四类 Loop](loops.md)
 
+> 本章记录设计目标与验证条件。当前可用的接口和覆盖范围见 [2.0.0 实现说明](implementation.md)。
+
 **先按意图选通信方式，再按紧急程度选投递时机。** 问「你在哪儿」只查状态，问「为什么绕路」可以读行动记录，想让对方「下次绕路」要发建议，要求「必须停手」只能经授权控制端。四者使用相同的文本也不会获得相同权限。
 
 <a id="matrix"></a>
@@ -175,18 +177,31 @@ queued  →  running  ⇄  waiting_input / sleeping
 # Social 的业务处理器。这里只等待本地接单，不等待 Mind 或 Task 推理结束。
 async def request_route(env, chat, topic):
     pilot = env.directory.resolve("world.inspect", slot="focus")
-    view = await env.inspect(pilot, fields=(
-        "world_id", "revision", "location", "energy", "missing", "supply",
-    ))
+    view = await env.inspect(
+        pilot,
+        fields=(
+            "world_id",
+            "revision",
+            "location",
+            "energy",
+            "missing",
+            "supply",
+        ),
+    )
     proposal = await env.goals.propose(
-        key=(chat.id, "change"), expected=topic.goal_revision,
-        change="允许经过补给站", evidence=(chat.ref,),
+        key=(chat.id, "change"),
+        expected=topic.goal_revision,
+        change="允许经过补给站",
+        evidence=(chat.ref,),
     )
     ticket = await env.tasks.delegate(
-        kind="route.compare", goal="算出按新路线回港的剩余能量",
+        kind="route.compare",
+        goal="算出按新路线回港的剩余能量",
         acceptance=("起点匹配", "收齐碎片", "补给只用一次"),
-        inputs=(view.ref, topic.rules_ref), deadline=topic.expires_at,
-        budget=topic.research_budget, request_key=(chat.id, "route"),
+        inputs=(view.ref, topic.rules_ref),
+        deadline=topic.expires_at,
+        budget=topic.research_budget,
+        request_key=(chat.id, "route"),
     )
     await env.topics.attach(topic.id, proposal.id, ticket.id)
     return Next.wait()

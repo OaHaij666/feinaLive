@@ -34,3 +34,8 @@
 [活动接入文档](plugin-development/activities.md)说明普通活动、Agent 活动和场景导演的边界。[活动测试](../tests/test_activities.py)、[认知测试](../tests/test_cognition.py)和[场景测试](../tests/test_show.py)覆盖暂停、切换、过期消息、反射冷却、资源抢占、未知结果锁定、工具范围和离线排练。工作台的「智能活动」页面可以启动排练或模型驱动场景。[星图航线](../scripts/star_map.py) 提供独立本地 MCP 游戏。
 
 这一版的 Memory 是可编辑角色笔记和有界会话历史。它没有自动提取、向量检索或跨场景总结，这些能力保留给后续迭代。
+
+
+## 第 9 项已交付多智能体直播预设
+
+`streamer` 通过角色工厂、按场次隔离的信箱、目标和委托记录组合活动。互动入口、动作仲裁、MCP 和主页面回执复用原有插件。角色记忆和复盘可以单独关闭。参见 [ADR 008](decisions/008-streamer-composition.md) 和[运行实现](architecture/streamer/implementation.md)。

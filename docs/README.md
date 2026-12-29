@@ -5,7 +5,7 @@
 | 启动工作台、手动排练、检查声音和形象 | [运行手册](runtime.md) |
 | 管理启动偏好、修复损坏的配置 | [插件操作](runtime.md#插件管理) · [ADR 005 · 插件选择和故障恢复](decisions/005-plugin-management.md) |
 | 了解哪些模块已在运行，哪些还在迁移 | [系统架构](architecture/overview.md) · [迁移计划](plugin-migration.md) |
-| 评审多智能体直播方案与实施顺序 | [设计总览](architecture/streamer/README.md) · [通信](architecture/streamer/communication.md) · [四类 Loop](architecture/streamer/loops.md) · [记忆](architecture/streamer/memory.md) · [ADR 008 提案](decisions/008-streamer-composition.md) |
+| 开发和验证多智能体直播 | [运行实现](architecture/streamer/implementation.md) · [设计总览](architecture/streamer/README.md) · [通信](architecture/streamer/communication.md) · [四类 Loop](architecture/streamer/loops.md) · [记忆](architecture/streamer/memory.md) · [ADR 008](decisions/008-streamer-composition.md) |
 | 运行独立 Agent、替换循环、扩展步骤 | [Agent Harness](plugin-development/agent.md) · [ADR 006](decisions/006-agent-harness.md) |
 | 组合活动、接入反射和场景导演 | [活动与认知](plugin-development/activities.md) · [ADR 007](decisions/007-activities.md) |
 | 自己写一个插件并验证退出顺序 | [插件入门](plugin-development/quickstart.md) · [Kernel 设计](architecture/kernel.md) |

@@ -58,3 +58,15 @@ git diff --check
 ```
 
 浏览器回归使用 Windows、系统音色、THA3、Edge、Node 和可由 `require` 找到的 Playwright。测试使用临时数据目录，本地模型替身和 19384 至 19386 端口，截图写到 `var/`。随后使用全新的临时目录重新启动，在两个窗口验证配置的备份与恢复。源码分发包位于 `var/dist`，不含虚拟环境、模型、凭据或运行数据。改动文档目录后检查包内链接和 [上游许可](NOTICE-avatar.md)。
+
+
+## 多智能体专项回归
+
+```powershell
+$env:PYTHONPATH = 'src;.'
+.venv/Scripts/python.exe -X utf8 -m unittest tests.test_streamer -v
+.venv/Scripts/python.exe -X utf8 scripts/soak_streamer.py --seconds 360 --burst
+.venv/Scripts/python.exe -X utf8 scripts/soak_streamer.py --seconds 7200
+```
+
+持续排练使用独立临时数据目录、实际调度器和离线星图。`--burst` 每 30 秒加入 500 条互动及一项委托，检查错误、积压、自动开局和下播回收。不加该选项时不注入观众。脚本按实际秒数运行。单元测试中的两小时活动计时模拟另行计数。更多细节见[运行说明](architecture/streamer/implementation.md)。

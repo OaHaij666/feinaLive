@@ -1,10 +1,10 @@
 # FeinaLive V2 直播智能体设计
 
-**设计提案 · 2026-12-14 · 以 `8593474` 为实现基线**
+**架构决策已采纳 · FeinaLive 2.0.0**
 
 直播间没人时，主播也会继续玩。有观众时，它可以一边操作、一边接话，记住答应过什么。观众给出一个有趣的建议，它可以接受、拒绝，或留到下一局。观众听见的始终是同一个人。
 
-本文给出官方单主播场景的建议默认值。仓库当前可运行的是 `host + game` 双活动。下文的角色、消息名、配置和接口用于设计评审，尚未接入运行时。现有行为以 [ADR 007](../../decisions/007-activities.md) 和[运行手册](../../runtime.md)为准。
+管理端默认装配多智能体场景。本文和后续五章记录设计目标、约束与扩展方向。要核对当前提供的接口、支持的组合、验收样本和已知限制，请先看[2.0.0 实现说明](implementation.md)。经典双活动保留为兼容预设。实际操作见[运行手册](../../runtime.md#智能活动)。
 
 ## 先看一局直播
 
@@ -102,58 +102,20 @@ flowchart TB
 
 开播采用两阶段准备。所有必需提供方都能构造且地址可解析后才打开行动与播出。构造中途失败，按相反顺序撤销注册，不产生游戏动作。可选插件缺失时，说明缺失的能力并从工具清单移除。默认允许无记忆和无 Task 的排练。游戏模式缺失控制能力时要求显式选择旁观或闲聊。
 
-### 一份可评审的场景预设
+### 当前场景装配
 
-下面的 YAML 只描述未来装配语义。角色名是场景别名，插件 ID 和能力名是建议值。实际存储继续复用工作台配置，执行权限取预设、操作员授权和工具当前策略的交集。
+下面的 JSON 可以提交给管理端 `POST /api/activities/start`。默认 `pilot` 控制一局星图。Task 由委托服务按需创建。
 
-```yaml
-scene: feina.streamer
-slots:
-  mind:
-    provider: feina.mind
-    start: on_air
-    capabilities: [goal.decide, focus.request, task.request, wake.self]
-  social:
-    provider: feina.social
-    start: on_air
-    capabilities: [speech.offer, goal.propose, focus.inspect, task.request]
-  focus:
-    provider: stars.pilot
-    start: on_air
-    capabilities: [world.scan, world.fly, goal.propose, task.request]
-workers:
-  route.compare:
-    provider: stars.analyst
-    start: on_request
-    capabilities: [snapshot.read, route.simulate, task.report]
-    max_parallel: 2
+```json
+{
+  "preset": "streamer", "mode": "rehearsal", "game": true,
+  "mind_provider": "mind", "social_provider": "social",
+  "focus_provider": "pilot", "task_provider": "research",
+  "task_limit": 2, "continuous": true, "turns": 3000
+}
 ```
 
-预设中的 `capabilities` 只展示主要业务授权。发现、收信、回执和读取自身状态由场景按[通信矩阵](communication.md#matrix)另行限定。星图适配器把 `world.inspect` 作为 `focus` 对外提供的只读能力，场景将 Social 的 `focus.inspect` 绑定到这个视图。`world.fly` 在这个例子中绑定游戏适配器，`route.simulate` 只能在快照上计算。选择其他游戏时不需要把星图工具写入 Mind 或 Social 的提示词。
-
-### 应用代码的边界
-
-```python
-# 伪代码。沿用 Context 服务依赖和 Activity 的工厂形状。
-class PilotPlugin(Plugin):
-    id = "stars.pilot"
-    requires = (ActivityFactories, StarWorld)
-
-    async def setup(self, ctx):
-        factories = ctx.require(ActivityFactories)
-        world = ctx.require(StarWorld)
-        ctx.dispose(factories.register("stars.pilot", lambda env: Pilot(env, world)))
-
-# Scene 在运行时选定工厂，持有撤销句柄。不同任务使用不同 address。
-factory = factories.resolve(slot.provider)
-env = run.bind(slot, grants, address)
-remove = activities.register(Activity(address, lambda: factory(env), immediate=False))
-run.own(remove)
-```
-
-`ActivityFactories`、`StarWorld`、`run.bind` 是提议的接口。`Pilot` 实现现有 `Program.step(mail)` 和 `close()`。构造函数不得执行外部动作。环境只含该实例可用的端口、预算和撤销信号，工厂不能拿到其他 Agent 实例。具体领域服务也须在执行时校验本次调用的授权。进程内插件被视为受信代码，工具授权无法沙箱化任意 Python 代码。
-
-按需创建活动实例只操作 Activities。插件的安装、启停和升级仍由管理入口承担，符合 [ADR 003](../../decisions/003-events-and-hooks.md)。初始实现沿用 `Director` 作为管理入口，逐步把[角色条件分支](../../../src/feina/studio/director.py)迁出。详细选择和代价见 [ADR 008 提案](../../decisions/008-streamer-composition.md)。
+[场景插件](../../../src/feina/plugins/streamer.py) 选择工厂，[Team](../../../src/feina/studio/streamer/team.py) 创建实例并等待全部必需角色就绪。`ActivityFactories.register(Provider(...))` 返回撤销句柄。`Program` 实现 `step(mail)` 和 `close()`。构造时不要执行外部动作。按需创建委托只操作 Activities，插件启停由管理入口处理。参见[扩展示例](implementation.md#extension)、[ADR 003](../../decisions/003-events-and-hooks.md) 和 [ADR 008](../../decisions/008-streamer-composition.md)。
 
 ## 设计借鉴与取舍
 

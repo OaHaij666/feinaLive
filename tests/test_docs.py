@@ -31,6 +31,9 @@ class Documentation(unittest.TestCase):
     def test_studio_example_uses_a_temporary_workspace(self):
         self.check_example("studio.md", installed=True)
 
+    def test_streamer_actor_can_be_replaced_and_unloaded(self):
+        self.check_example(DOCS / "architecture" / "streamer" / "implementation.md", installed=True)
+
     def check_example(self, name, repeats=1, installed=False):
         page = (DOCS / "plugin-development" / name).read_text(encoding="utf8")
         source = page.split("```python\n", 1)[1].split("```", 1)[0]

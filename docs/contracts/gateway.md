@@ -37,14 +37,30 @@
 | --- | --- |
 | `GET /api/activities` | 场次、角色状态、轮数、最近 80 条台词与战报、可用工具和锁定资源。导演不可用时返回 503 |
 | `POST /api/activities/start` | [Options](../../src/feina/studio/roles.py) 定义 `mode`、`game`、`speak`、`goal`、`host_tools`、`game_tools`、`host_model`、`game_model`、`turns`、`idle_seconds` 和 `game_seconds`。默认 `rehearsal`，仅在 `model` 下接受工具授权 |
-| `POST /api/activities/control` | 传 `run`、`target`（`host` 或 `game`）及 `action`（`start`、`pause`、`resume` 或 `stop`） |
+| `POST /api/activities/control` | 传 `run`、`target`（经典场景用 `host` 或 `game`，多智能体用 `mind`、`social` 或 `focus`）及 `action`（`start`、`pause`、`resume` 或 `stop`） |
 | `POST /api/activities/message` | 传 `run`、`target` 和最多 500 字的 `text`，送入对应活动 |
 | `POST /api/activities/stop` | 传 `run`，结束整场并返回空闲快照 |
+| `POST /api/activities/team` | 多智能体场次命令，带 `op`、`run` 与对应参数，同步返回场次快照 |
+| `GET /api/activities/records?run=…&offset=0` | 本场角色的记忆，返回 `memories` 与 `more_records`，每次最多 20 条 |
 | `POST /api/activities/confirm` | 传已人工核对的 `resource`，解除结果未知锁，调用方自行决定是否继续 |
 | `GET /api/activities/memory` | 返回当前 `character` 和 `notes` |
 | `POST /api/activities/memory` | 传 `character`、旧值 `expected` 和新值 `notes`。角色或旧值不符时拒绝，空串删除 |
 
 例如向 `/api/activities/start` 提交 `{"mode":"rehearsal","game":true}` 即可离线演示。输入、模型工具回包和会话记录不作为公开字幕广播。表达插件会发布表演动作，主播最终输出可能包含输入的内容。
+
+### 多智能体场次
+
+`POST /api/activities/start` 传 `{"preset":"streamer","mode":"rehearsal","game":true,"continuous":true,"turns":3000}`。`streamer` 字段列出已安装工厂、记忆插件和只读工具。`team` 包含本场目标版本、候选目标、运行实例、任务、用量、消息轨迹、播出状态、世界快照、约定、记忆首页和互动计数。没有活动时 `team` 为空。省略 `preset` 时采用 `classic`。
+
+`POST /api/activities/team` 每次必须带当前 `run`。管理端刷新后再使用返回的版本，旧版本、无效问题和过期场次会被拒绝。
+
+| `op` | 参数和行为 |
+| --- | --- |
+| `propose` | `text` 和当前目标 `revision`，由 Mind 和可选 Focus 评估 |
+| `delegate` | `text`、可选 `key`、`target`（默认 `social`）、`kind`（默认 `research`，另有 `route.compare` 与 `inquiry`）。相同发起实例和键去重 |
+| `update`、`cancel`、`answer` | 委托 `id` 和 `revision`。修改和回答需要 `text`，回答另带 `question_id` |
+| `edit`、`delete`、`forget` | 记忆 `id`。修改带 `text`，`forget` 按观众主体删除称呼 |
+| `fulfilled`、`explain`、`cancelled` | 公开约定的 `id` 与 `revision` |
 
 ## 插件管理接口
 
@@ -85,7 +101,7 @@
 
 ## 页面连接与组件
 
-三个端口均使用 `/stream`。工作台与叠加层以 `type` 和 `body` 传递 `init`、`session`、`event`、`layout`、`tracks`、`playback`、`line` 和 `mirror`。`line` 只携带最终字幕 `text`，空字符串清屏。实际播放字幕优先。等待队列 `queue` 限管理端查看，文字截取前 64 字。
+三个端口均使用 `/stream`。工作台与叠加层以 `type` 和 `body` 传递 `init`、`session`、`event`、`layout`、`tracks`、`playback`、`line` 和 `mirror`。`line` 携带字幕 `text`，空字符串清屏。多智能体字幕另带 `id` 和 `epoch`。主叠加层展示完最后一段后用 `caption` 回传这两个字段，过期或非主窗口回执无效。实际播放字幕优先。等待队列 `queue` 限管理端查看，文字截取前 64 字。
 
 只有主叠加层处理 `play`、`pause`、`resume`、`stop`、`invoke` 并提交 `progress`、`tools`、`result`、`mirror`。播放回执含 `id`、`sequence`、`phase`、`position`、`level` 和可选 `duration`。注册组件工具时一次提交完整列表，最多 128 个。数字人连接只读，轻量版收姿态 JSON，THA3 收缩放百分比首字节和透明 PNG。
 

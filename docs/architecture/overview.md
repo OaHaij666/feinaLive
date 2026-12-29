@@ -119,11 +119,13 @@ flowchart TD
 
 ## 已装配的活动与认知
 
-计划中的四类 Agent 及其协作方式见[直播智能体设计提案](streamer/README.md)。下文只描述现有实现。
+工作台默认使用[四类 Agent 场景](streamer/implementation.md)。`streamer` 注册场景、信箱和活动工厂目录。角色插件贡献 Mind、Social、Focus 和 Task 工厂。每场重新建立实例地址、预算与上下文。辅助记忆插件各自启停。通信方式与完整图示见[智能体架构](streamer/README.md)。
+
+### 经典双活动预设
 
 通用 [Agent Harness](../plugin-development/agent.md) 可以独立装配，默认循环通过契约调用模型和工具。默认循环允许替换，LangGraph 只属于具体循环实现。活动负责自己的节奏和上下文，主播与游戏由场景导演组合。感知先经过反射，再由注意力决定是否唤醒活动。行动仲裁按资源协调可安全抢占的动作，外部动作超时后锁住资源等待确认。Memory 只保存用户明确写入的角色笔记。每个 Agent 会话在内存中保留有界历史。
 
-### 活动场景
+### 经典场景数据流
 
 ```mermaid
 flowchart TB

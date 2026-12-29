@@ -1,61 +1,18 @@
 """Optional loopback-only MCP example. A fresh server starts a new expedition."""
 
 from argparse import ArgumentParser
-from dataclasses import dataclass, field
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
-ROUTES = {
-    "港口": {"月湾": 2, "碎星带": 3, "补给站": 1},
-    "月湾": {"碎星带": 1, "补给站": 1, "港口": 2},
-    "碎星带": {"月湾": 1, "补给站": 1, "港口": 3},
-    "补给站": {"港口": 1, "月湾": 1, "碎星带": 1},
-}
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
 
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-@dataclass
-class Expedition:
-    location: str = "港口"
-    energy: int = 6
-    revision: int = 0
-    missing: set[str] = field(default_factory=lambda: {"月湾", "碎星带"})
-    supply: int = 2
-
-    @property
-    def status(self):
-        if not self.missing and self.location == "港口":
-            return "won"
-        return "lost" if self.energy < min(ROUTES[self.location].values()) else "playing"
-
-    def state(self, note=""):
-        return dict(
-            location=self.location,
-            revision=self.revision,
-            energy=self.energy,
-            missing=sorted(self.missing),
-            routes=ROUTES[self.location].copy(),
-            supply=self.supply,
-            status=self.status,
-            note=note,
-        )
-
-    def fly(self, destination, revision):
-        if self.status != "playing":
-            return self.state("本局结束")
-        if revision != self.revision:
-            return self.state("状态已变化，本次未移动")
-        cost = ROUTES[self.location].get(destination)
-        if not cost or self.energy < cost:
-            return self.state("航线不可用或能量不足")
-        self.energy -= cost
-        self.revision += 1
-        self.location = destination
-        self.missing.discard(destination)
-        if destination == "补给站":
-            self.energy += self.supply
-            self.supply = 0
-        return self.state("已抵达" + destination)
+from feina.studio.streamer.stars import Expedition as Expedition
 
 
 def game_server(port=9290):
@@ -64,15 +21,15 @@ def game_server(port=9290):
         "星图航线", host="127.0.0.1", port=port, stateless_http=True, json_response=True
     )
 
-    @server.tool()
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
     async def scan() -> dict[str, Any]:
         """查看星图。收集 missing 中的碎片后回到港口。routes 是目的地和消耗，补给站提供一次 supply 能量。"""
-        return world.state()
+        return dict(world.state(), map="stars")
 
     @server.tool()
     async def fly(destination: str, revision: int) -> dict[str, Any]:
         """使用最近一次 scan 的 revision 飞往 routes 中的一个目的地。到达即拾取碎片。won 或 lost 时结束活动。"""
-        return world.fly(destination, revision)
+        return dict(world.fly(destination, revision), map="stars")
 
     return server
 

@@ -32,6 +32,7 @@ class Notice:
     ttl: float = 30
     priority: float = 0.5
     created: float = field(default_factory=monotonic)
+    payload: object | None = None
 
     def __post_init__(self):
         if not self.text.strip() or len(self.text) > 2000 or not isinstance(self.mode, Mode):

@@ -62,7 +62,7 @@ class Execution:
             if pending:
                 raise RuntimeError("工具仍有未退出的调用")
 
-    async def run(self, name, resolve, args, manual):
+    async def run(self, name, resolve, args, manual, *, before_call=None):
         start = monotonic()
         outcome = "rejected"
         try:
@@ -74,6 +74,8 @@ class Execution:
             if self.active.total() >= policy.limit or self.active[name] >= rule.parallel:
                 outcome = "busy"
                 raise ValueError("工具繁忙，请稍后再试")
+            if before_call is not None:
+                before_call()
             outcome = "failed"
             task = asyncio.ensure_future(tool.run(args))
             self.active[name] += 1

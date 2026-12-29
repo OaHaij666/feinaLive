@@ -14,7 +14,26 @@ from feina.contracts.cognition import Signal
 
 class Options(Record):
     mode: Literal["rehearsal", "model"] = "rehearsal"
+    preset: Literal["classic", "streamer"] = "classic"
     game: bool = False
+    mind_model: str = Field(default="", max_length=128)
+    task_model: str = Field(default="", max_length=128)
+    character_key: str = Field(default="", max_length=64, pattern=r"^[a-zA-Z0-9_-]*$")
+    audience_memory: bool = False
+    continuous: bool = False
+    world_key: str = Field(default="", max_length=64, pattern=r"^[a-zA-Z0-9_-]*$")
+    episodes: bool = True
+    mind_provider: str = Field(default="mind", max_length=80)
+    social_provider: str = Field(default="social", max_length=80)
+    focus_provider: str = Field(default="", max_length=80)
+    task_provider: str = Field(default="research", max_length=80)
+    task_tools: list[str] = Field(default_factory=list, max_length=12)
+    read_tools: list[str] = Field(default_factory=list, max_length=24)
+    task_limit: int = Field(default=2, ge=1, le=8)
+    max_requests: int = Field(default=500, ge=1, le=50000)
+    requests_per_minute: int = Field(default=60, ge=1, le=1000)
+    model_parallel: int = Field(default=3, ge=1, le=10)
+    review_seconds: int = Field(default=60, ge=3, le=3600)
     host_model: str = Field(default="", max_length=128)
     game_model: str = Field(default="", max_length=128)
     speak: bool = False
@@ -23,7 +42,7 @@ class Options(Record):
     game_tools: list[str] = Field(default_factory=list, max_length=32)
     idle_seconds: int = Field(default=0, ge=0, le=3600)
     game_seconds: int = Field(default=5, ge=1, le=600)
-    turns: int = Field(default=30, ge=1, le=500)
+    turns: int = Field(default=30, ge=1, le=50000)
 
 
 class HostReply(Record):

@@ -24,6 +24,8 @@ class Screens:
         self.closed = False
         self.declarations = ()
         self.on_result = None
+        self.on_caption = None
+        self.epoch = 0
         self.on_detach = None
 
     def close(self):
@@ -75,6 +77,8 @@ class Screens:
         if desk:
             self.desks.add(peer)
         else:
+            if not self.players:
+                self.epoch += 1
             self.players.append(peer)
         try:
             peer.send("init", init(peer is self.owner))
@@ -87,6 +91,7 @@ class Screens:
                 primary = peer is self.owner
                 self.players.remove(peer)
                 if primary:
+                    self.epoch += 1
                     self.values.clear()
                     self.declarations = ()
                     if self.on_detach:

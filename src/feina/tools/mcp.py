@@ -111,6 +111,10 @@ class Connections:
                                         t.description or t.name,
                                         t.inputSchema,
                                         partial(call, session, t.name),
+                                        readonly=getattr(
+                                            getattr(t, "annotations", None), "readOnlyHint", False
+                                        )
+                                        is True,
                                     )
                                     for t in result.tools
                                 )

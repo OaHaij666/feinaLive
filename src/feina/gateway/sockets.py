@@ -101,6 +101,9 @@ def install(app, studio, role):
                     return screens.on_result(body["id"], body.get("result"), body.get("error"))
                 if screens is not studio.optional(Screens):
                     return
+                if kind == "caption" and screens.on_caption:
+                    if isinstance(body, dict) and isinstance(body.get("id"), str):
+                        screens.on_caption(body["id"], body.get("epoch"))
                 if kind == "progress" and (audio := studio.optional(Playback)):
                     audio.report(**Progress.model_validate(body).model_dump())
                 if kind == "tools":

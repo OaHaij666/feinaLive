@@ -55,6 +55,7 @@ class Router:
                 signal.ttl,
                 signal.importance,
                 signal.created,
+                payload=signal,
             )
             count += self.activities.send(route.target, message)
         return count

@@ -105,11 +105,11 @@ class Arbiter:
             if worker.cancelled():
                 if claim.preempted and not cancelled:
                     raise Preempted(resource)
-                if not interruptible:
+                if not interruptible and not shared:
                     lane.unknown = True
                 raise asyncio.CancelledError
             error = worker.exception()
-            if isinstance(error, TimeoutError):
+            if isinstance(error, TimeoutError) and not shared:
                 lane.unknown = True
             if cancelled:
                 raise asyncio.CancelledError

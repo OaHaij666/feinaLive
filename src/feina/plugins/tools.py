@@ -47,7 +47,7 @@ class SystemTools(Plugin):
             return {"local": datetime.now().astimezone().isoformat(timespec="seconds")}
 
         registry = ctx.require(Registry)
-        registry.replace("system", [Tool("time", "读取本机时间", EMPTY, now)])
+        registry.replace("system", [Tool("time", "读取本机时间", EMPTY, now, readonly=True)])
         ctx.dispose(lambda: registry.retire("system"))
 
 

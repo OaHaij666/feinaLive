@@ -10,6 +10,7 @@ def normalize(packet):
     if cmd == "DANMU_MSG":
         info = data["info"]
         return Message(
+            subject_id=str(info[2][0] or ""),
             user=str(info[2][1])[:64] or "观众",
             text=info[1][:500],
             event_id=str(data.get("id_str") or ""),
@@ -29,6 +30,7 @@ def normalize(packet):
         return Message(
             kind="chat",
             user=d.get("user_info", {}).get("uname") or user,
+            subject_id=str(d.get("uid") or ""),
             text=d["message"][:500],
             event_id="sc-" + str(d["id"]) if d.get("id") else "",
         )

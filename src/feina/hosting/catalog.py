@@ -30,6 +30,17 @@ from feina.plugins.scene import (
     SceneMemoryPlugin,
     ScenePlugin,
 )
+from feina.plugins.streamer import (
+    EpisodesPlugin,
+    FocusPlugin,
+    MindPlugin,
+    ReflectionPlugin,
+    RelationsPlugin,
+    SocialPlugin,
+    StreamerPlugin,
+    WorkerPlugin,
+    WorldNotesPlugin,
+)
 from feina.plugins.tools import AvatarTools, ComponentPlugin, MCPPlugin, SystemTools, ToolsPlugin
 from feina.studio.runtime import Studio
 
@@ -67,6 +78,22 @@ class Feature:
 
 
 FEATURES = (
+    Feature(ReflectionPlugin, "近期复盘", "智能体", "基于有记录的重复结果给意图角色提供复查建议。"),
+    Feature(WorldNotesPlugin, "存档地图", "智能体", "按指定存档记住观察到的路线，不保存当前库存。"),
+    Feature(
+        StreamerPlugin, "多智能体直播", "直播互动", "组装本场活动、通信与委托，记录行动和播出回执。"
+    ),
+    Feature(MindPlugin, "Mind · 意图", "智能体", "决定当前方向，处理提案、履约与复查。"),
+    Feature(SocialPlugin, "Social · 交流", "智能体", "选择话题、回应弹幕和送播。"),
+    Feature(FocusPlugin, "Focus · 游戏", "智能体", "在授权范围内观察环境、推进游戏、核验结果。"),
+    Feature(WorkerPlugin, "Task · 后台委托", "智能体", "按需创建只读工作者，独立调查和汇报。"),
+    Feature(EpisodesPlugin, "跨场经历", "智能体", "将活动结果按角色保留，最长 30 天。"),
+    Feature(
+        RelationsPlugin,
+        "观众称呼",
+        "智能体",
+        "开播时另行选择是否按稳定身份保留观众主动提供的称呼。",
+    ),
     Feature(
         MemoryPlugin, "角色笔记", "智能体", "保存可编辑的角色笔记，不自动把模型内容写入长期记忆。"
     ),

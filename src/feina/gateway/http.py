@@ -40,7 +40,7 @@ class SceneRun(Record):
 
 
 class SceneMessage(SceneRun):
-    target: Literal["host", "game"]
+    target: str = Field(min_length=1, max_length=100)
     text: str = Field(min_length=1, max_length=500)
 
 
@@ -54,8 +54,31 @@ class Confirmation(Record):
     resource: str = Field(min_length=1, max_length=128)
 
 
+class TeamCommand(SceneRun):
+    op: Literal[
+        "delegate",
+        "answer",
+        "cancel",
+        "update",
+        "delete",
+        "forget",
+        "edit",
+        "propose",
+        "fulfilled",
+        "explain",
+        "cancelled",
+    ]
+    id: str = Field(default="", max_length=100)
+    key: str = Field(default="", max_length=128)
+    kind: str = Field(default="research", max_length=80)
+    target: Literal["mind", "social", "focus"] = "social"
+    revision: int = Field(default=0, ge=0)
+    text: str = Field(default="", max_length=500)
+    question_id: str = Field(default="", max_length=64)
+
+
 class SceneControl(SceneRun):
-    target: Literal["host", "game"]
+    target: str = Field(min_length=1, max_length=100)
     action: Literal["pause", "resume", "stop", "start"]
 
 
@@ -118,6 +141,14 @@ def controls(app, s):
     @app.post("/api/activities/message")
     async def message(body: SceneMessage):
         return s.director.message(body.run, body.target, body.text)
+
+    @app.get("/api/activities/records")
+    async def activity_records(run: str, offset: int = 0):
+        return s.director.records(run, offset)
+
+    @app.post("/api/activities/team")
+    async def team_command(body: TeamCommand):
+        return s.director.operate(**body.model_dump())
 
     @app.post("/api/activities/confirm")
     async def confirm(body: Confirmation):

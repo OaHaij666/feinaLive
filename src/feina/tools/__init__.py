@@ -13,6 +13,7 @@ class Tool:
     description: str
     schema: dict
     run: Callable[[dict], Awaitable]
+    readonly: bool = False
 
 
 class Registry:
@@ -61,6 +62,14 @@ class Registry:
     def names(self):
         return tuple(sorted(name for group in self._groups.values() for name in group))
 
+    def readonly(self):
+        return {
+            name
+            for group in self._groups.values()
+            for name, tool in group.items()
+            if tool.readonly and self.execution.settings().get(name).access == "enabled"
+        }
+
     def describe(self, *, include_restricted=False, group=None):
         rules = self.execution.settings()
         groups = {group: self._groups.get(group, {})} if group is not None else self._groups
@@ -71,7 +80,7 @@ class Registry:
             if include_restricted or rules.get(name).access == "enabled"
         ]
 
-    async def invoke(self, name, args, *, manual=False):
+    async def invoke(self, name, args, *, manual=False, guard=None, before_call=None):
         if self.closed:
             raise ValueError("工具目录已关闭")
         group = next((k for k, tools in self._groups.items() if name in tools), None)
@@ -80,6 +89,8 @@ class Registry:
             raise ToolDenied("工具调用被策略拒绝")
 
         def resolve(key, arguments):
+            if guard is not None:
+                guard()
             # Never redirect a request across a disconnect or replacement during a guard.
             if not candidate or self._groups.get(group, {}).get(key) is not candidate:
                 raise ValueError("工具不可用，请刷新目录")
@@ -87,7 +98,7 @@ class Registry:
                 raise ValueError("参数不符合工具声明")
             return group, candidate
 
-        result = await self.execution.run(name, resolve, args, manual)
+        result = await self.execution.run(name, resolve, args, manual, before_call=before_call)
         if self.completed and not self.closed:
             await self.completed(name)
         return result

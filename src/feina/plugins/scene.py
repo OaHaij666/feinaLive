@@ -1,7 +1,9 @@
 """Bind role policies, normalized live input, model sessions and output independently."""
 
 import asyncio
+from collections import OrderedDict
 from dataclasses import replace
+from time import monotonic
 
 from feina.config import Store
 from feina.contracts.activity import Activities, Mode
@@ -24,15 +26,21 @@ from feina.studio.broadcast import Broadcast
 from feina.studio.director import DirectorService
 from feina.studio.roles import Game, Host
 from feina.studio.screens import Screens
+from feina.studio.streamer.journal import Journal
 from feina.tools import Registry
+
+from .base import Workspace
 
 
 class ScenePlugin(Plugin):
     id = "scene"
-    requires = (Activities, Actions, Perception, Registry, Store, Screens)
+    requires = (Activities, Actions, Perception, Registry, Store, Screens, Workspace)
     provides = (Director, DirectorService)
 
     async def setup(self, ctx: Context):
+        # Action recovery must remain available even with the ensemble disabled.
+        journal = Journal(ctx.require(Workspace).data / "streamer.sqlite3")
+        ctx.dispose(journal.close)
         director = DirectorService(
             lambda: ctx.retiring,
             ctx.require(Activities),
@@ -41,6 +49,7 @@ class ScenePlugin(Plugin):
             ctx.require(Registry),
             ctx.require(Store),
             ctx.require(Screens),
+            journal,
         )
         ctx.dispose(director.close)
         ctx.provide(Director, director)
@@ -62,7 +71,7 @@ class HostActivityPlugin(Plugin):
 
         def route(plan):
             signal = plan.signal
-            if not current(director, signal) or signal.source == "game-state":
+            if not current(director, signal) or director.run.team or signal.source == "game-state":
                 return plan
             target = director.run.key("host")
             mode = signal.delivery or (Mode.PASSIVE if signal.importance < 0.4 else Mode.PROACTIVE)
@@ -134,7 +143,9 @@ class SceneLivePlugin(Plugin):
     async def setup(self, ctx):
         director = ctx.require(DirectorService)
         source = ctx.require(Session)
-        inbox = asyncio.Queue(maxsize=64)
+        inbox = OrderedDict()
+        wake = asyncio.Event()
+        seen = OrderedDict()
 
         def accept(item):
             run = director.run
@@ -142,22 +153,51 @@ class SceneLivePlugin(Plugin):
                 return
             kind = item["kind"]
             importance = {"gift": 0.95, "chat": 0.65, "follow": 0.7, "join": 0.3, "like": 0.1}[kind]
+            if run.team:
+                team = run.team
+                team.traffic["incoming"] += 1
+                team.observe_chat(item, source.active)
+                if kind == "gift":
+                    team.traffic["gifts"] += 1
+                if kind == "chat":
+                    now = monotonic()
+                    bucket = (
+                        run.id,
+                        item["session"],
+                        item.get("subject_id") or item["user"],
+                        item["text"].strip(),
+                    )
+                    if now - seen.get(bucket, -10) < 0.3:
+                        team.traffic["merged"] += 1
+                        return
+                    seen[bucket] = now
+                    if len(seen) > 256:
+                        seen.popitem(last=False)
             signal = Signal(
                 kind,
                 kind,
                 f"{item['user']}：{item['text']}",
                 importance,
-                key=item["user"],
+                key=item["id"] if run.team else item["user"],
                 scope=run.id,
                 id=f"{item['session']}:{item['id']}",
             )
-            if inbox.full():
-                inbox.get_nowait()
-            inbox.put_nowait((item["session"], signal))
+            if len(inbox) >= 64:
+                victim = min(inbox, key=lambda k: inbox[k][1].importance)
+                if run.team:
+                    run.team.traffic["dropped"] += 1
+                if inbox[victim][1].importance > signal.importance:
+                    return
+                del inbox[victim]
+            inbox[signal.id] = (item["session"], signal)
+            wake.set()
 
         async def pump():
             while True:
-                sid, signal = await inbox.get()
+                await wake.wait()
+                _, (sid, signal) = inbox.popitem(last=False)
+                if not inbox:
+                    wake.clear()
                 if not source.active or source.active["id"] != sid or not current(director, signal):
                     continue
                 try:

@@ -18,6 +18,12 @@ class Line:
     mood: str
     synthesize: Synthesize = field(repr=False)
     id: str = field(default_factory=lambda: uuid4().hex)
+    valid: Callable | None = field(default=None, repr=False)
+    receipt: Callable | None = field(default=None, repr=False)
+
+    def finish(self, phase):
+        if self.receipt:
+            self.receipt(self.id, phase, 0)
 
 
 class Broadcast:
@@ -61,15 +67,31 @@ class Broadcast:
             self.error = "上一句播放失败或超时"
         self._advance()
 
+    def _play(self, line, data, mime):
+        if line.valid and not line.valid():
+            if isinstance(data, Buffer):
+                data.close()
+            line.finish("withdrawn")
+            return None
+        return self.audio.start(
+            line.text,
+            data,
+            mime,
+            line.mood,
+            utterance_id=line.id,
+            **({"receipt": line.receipt} if line.receipt else {}),
+        )
+
     def _advance(self):
         if self.ready and self.audio.clip is None and not self.task:
             line, data, mime = self.ready
             self.ready = None
             self.pending.pop(0)
             if isinstance(data, Buffer) and data.failed:
+                line.finish("failed")
                 self.error = "预合成音频中断，已跳过"
             else:
-                self.audio.start(line.text, data, mime, line.mood, utterance_id=line.id)
+                self._play(line, data, mime)
         if (
             self.pending
             and self.task is None
@@ -117,7 +139,7 @@ class Broadcast:
                 self.ready = (line, data, mime)
                 buffer = None
                 return line.id
-            identifier = self.audio.start(line.text, data, mime, line.mood, utterance_id=line.id)
+            identifier = self._play(line, data, mime)
             buffer = None
             return identifier
         except Exception as exc:
@@ -125,6 +147,7 @@ class Broadcast:
             if not queued:
                 raise
             if self.task is asyncio.current_task():
+                line.finish("failed")
                 self.error = f"已跳过合成失败的播报「{line.text[:20]}」"
         finally:
             if buffer:
@@ -161,13 +184,13 @@ class Broadcast:
             raise ValueError("送播已取消或主播放器已断开")
         return result
 
-    def enqueue(self, text, mood):
+    def enqueue(self, text, mood, *, valid=None, receipt=None):
         if self.closed:
             raise RuntimeError("播报队列已关闭")
         self.require_player()
         if len(self.pending) >= self.limit:
             raise ValueError("播报队列已满")
-        line = Line(text, mood, self.bind())
+        line = Line(text, mood, self.bind(), valid=valid, receipt=receipt)
         self.pending.append(line)
         self.error = ""
         self._advance()
@@ -181,15 +204,21 @@ class Broadcast:
             self._cancel()
         if self.ready and self.ready[0] is line:
             self._discard_ready()
+        line.finish("withdrawn")
         self.pending.remove(line)
         self._advance()
 
     def retract(self, identifiers: set[str]):
         """Withdraw only this producer's lines, leaving manual speech intact."""
+        # Receipt callbacks may remove their own IDs from the producer's set.
+        identifiers = set(identifiers)
         if self.preparing and self.preparing.id in identifiers:
             self._cancel()
         if self.ready and self.ready[0].id in identifiers:
             self._discard_ready()
+        for line in self.pending:
+            if line.id in identifiers:
+                line.finish("withdrawn")
         self.pending[:] = [line for line in self.pending if line.id not in identifiers]
         if self.audio.clip and self.audio.clip.id in identifiers:
             self.audio.stop()
@@ -203,6 +232,8 @@ class Broadcast:
     def stop(self):
         self._cancel()
         self._discard_ready()
+        for line in self.pending:
+            line.finish("withdrawn")
         self.pending.clear()
         self.error = ""
         self.audio.stop()

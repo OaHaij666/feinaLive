@@ -21,13 +21,15 @@ class Run:
     removers: dict = field(default_factory=dict)
     lines: deque = field(default_factory=lambda: deque(maxlen=80))
     spoken: set = field(default_factory=set)
-    used: dict = field(default_factory=lambda: {"host": 0, "game": 0})
+    used: dict = field(default_factory=dict)
     error: str | None = None
     manual_hold: bool = False
     closing: bool = False
+    team: object | None = None
+    addresses: dict = field(default_factory=dict)
 
     def key(self, role):
-        return f"{self.id}-{role}"
+        return self.addresses.get(role, f"{self.id}-{role}")
 
 
 class ScriptProgram:
@@ -69,7 +71,10 @@ class Budgeted:
 
 
 class DirectorService:
-    def __init__(self, retiring, activities, actions, perception, registry, store, screens):
+    def __init__(
+        self, retiring, activities, actions, perception, registry, store, screens, journal
+    ):
+        self.journal = journal
         self.retiring = retiring
         self.activities = activities
         self.actions = actions
@@ -81,8 +86,22 @@ class DirectorService:
         self.agent = None
         self.broadcast = None
         self.roles = {}
+        self.presets = {}
         self.run: Run | None = None
         self.lock = asyncio.Lock()
+
+    def preset(self, name, provider):
+        if name in self.presets:
+            raise ValueError("场景重复")
+        self.presets[name] = provider
+
+        async def remove():
+            async with self.lock:
+                self.presets.pop(name, None)
+                if self.run and self.run.options.preset == name:
+                    await self._stop(self.run)
+
+        return remove
 
     def register(self, role, factory):
         if role in self.roles:
@@ -109,6 +128,8 @@ class DirectorService:
     def unbind_broadcast(self):
         if self.run and self.run.options.speak:
             self._retract(self.run)
+        if self.run and self.run.team:
+            self.run.team.voice.disconnect()
         self.broadcast = None
 
     @property
@@ -120,7 +141,10 @@ class DirectorService:
 
     def snapshot(self):
         run = self.run
+        preset = self.presets.get("streamer")
         return dict(
+            streamer=preset.describe() if preset else None,
+            team=run.team.snapshot() if run and run.team and not run.closing else None,
             run=run.id if run else None,
             options=run.options.model_dump() if run else None,
             activities={
@@ -135,7 +159,7 @@ class DirectorService:
             memory=self.memory is not None,
             model=bool(self.agent and self.store["text"].provider != "disabled"),
             speech=bool(self.broadcast and self.screens.owner),
-            blocked=list(self.actions.blocked()),
+            blocked=self.blocked(),
             tools=sorted(self.available()),
             character=self.store["profile"].name,
         )
@@ -193,6 +217,13 @@ class DirectorService:
             raise RuntimeError("场景正在关闭")
         if self.run:
             raise ValueError("已有活动，请先停止当前场景")
+        if self.blocked() and options.mode == "model":
+            raise ValueError("请先核对结果未知的操作")
+        if options.preset != "classic":
+            preset = self.presets.get(options.preset)
+            if not preset:
+                raise ValueError("场景插件未启用")
+            return preset.validate(options)
         if "host" not in self.roles or (options.game and "game" not in self.roles):
             raise ValueError("请在插件管理中启用对应的活动")
         if options.speak and not (self.broadcast and self.screens.owner):
@@ -219,7 +250,12 @@ class DirectorService:
             self._validate(options)
             run = self.run = Run(options, self.store["profile"].name)
             try:
+                if options.preset != "classic":
+                    run.team = self.presets[options.preset].create(run)
+                    await run.team.open()
+                    return self.snapshot()
                 for role in ("host", "game") if options.game else ("host",):
+                    run.used[role] = 0
                     spec = Activity(run.key(role), lambda role=role: self._program(role))
                     run.removers[role] = self.activities.register(spec)
                 for role in run.removers:
@@ -260,7 +296,12 @@ class DirectorService:
 
     async def _drain(self, run):
         errors = []
-        for role in tuple(run.removers):
+        if run.team:
+            try:
+                await run.team.close()
+            except Exception as exc:
+                errors.append(exc)
+        for role in reversed(tuple(run.removers)):
             try:
                 await self._remove(run, role)
             except Exception as exc:
@@ -288,6 +329,9 @@ class DirectorService:
     async def control(self, run, target, action):
         async with self.lock:
             current = self._require(run, target)
+            if current.team:
+                await current.team.control(target, action)
+                return self.snapshot()
             await self._change(current, target, action)
             if target == "game":
                 current.manual_hold = action in ("pause", "stop")
@@ -298,7 +342,7 @@ class DirectorService:
     async def _change(self, run, target, action):
         if action in ("start", "resume") and run.used[target] >= run.options.turns:
             raise ValueError("已到本场轮数上限，请停止并重新启动场景")
-        if action in ("start", "resume") and self.actions.blocked():
+        if action in ("start", "resume") and self.blocked():
             raise ValueError("请先核对结果未知的操作")
         ops = {
             "start": self.activities.start,
@@ -334,12 +378,62 @@ class DirectorService:
 
     def message(self, run, target, text):
         current = self._require(run, target)
+        if current.team and target.startswith("task-"):
+            raise ValueError("请使用委托管理更新任务")
         if not self.activities.send(current.key(target), Notice(text, Mode.STEER, "operator")):
             raise ValueError("活动已结束，请先启动活动")
         return self.snapshot()
 
+    def blocked(self):
+        items = set(self.actions.blocked())
+        t = self.run and self.run.team
+        items.update(set(self.journal.blocked()) - (t.writing if t else set()))
+        return sorted(items)
+
+    def records(self, run, offset):
+        team = self._require(run).team
+        if not team:
+            raise ValueError("本场没有跨场记忆")
+        return team.records(offset)
+
+    def operate(self, run, op, **data):
+        current = self._require(run)
+        t = current.team
+        if not t:
+            raise ValueError("请选择多智能体场景")
+        if op == "delegate":
+            t.tasks.create(data["target"], data["text"], kind=data["kind"], request_key=data["key"])
+        elif op in ("cancel", "update", "answer"):
+            t.tasks.change(data["id"], data["revision"], op, data["text"], data["question_id"])
+        elif op in ("delete", "edit", "forget"):
+            if op == "edit" and not data["text"]:
+                raise ValueError("请输入修改后的内容")
+            subject = t.db.edit(
+                t.memory.owner, data["id"], data["text"] if op == "edit" else None, op == "forget"
+            )
+            t.memory.forget(subject, op != "edit")
+        elif op == "propose":
+            if not t.goals.propose(
+                "service",
+                data["text"],
+                expected=data["revision"],
+                supply="补给" in data["text"] and "不补给" not in data["text"],
+            ):
+                raise ValueError("已有待处理提案或缺少提案内容")
+        elif op in ("fulfilled", "explain", "cancelled"):
+            p = t.db.get(t.memory.owner, "promise", data["id"])
+            if not p or p["status"] not in ("explain", "public"):
+                raise ValueError("无有效约定")
+            t.db.put(t.memory.owner, "promise", data["id"], dict(p, status=op), data["revision"])
+        return self.snapshot()
+
     def confirm(self, resource):
-        self.actions.confirm(resource)
+        t = self.run and self.run.team
+        if resource not in self.blocked() or t and resource in t.writing:
+            raise ValueError("资源无需确认或仍在使用")
+        if resource in self.actions.blocked():
+            self.actions.confirm(resource)
+        self.journal.confirm(resource)
         return self.snapshot()
 
     def record(self, source, message):

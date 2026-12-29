@@ -24,6 +24,7 @@ class Message(Record):
     user: str = Field(min_length=1, max_length=64)
     text: str = Field(min_length=1, max_length=500)
     event_id: str = Field(default="", max_length=128)
+    subject_id: str = Field(default="", max_length=128, exclude=True, repr=False)
 
 
 class Session:
@@ -68,7 +69,9 @@ class Session:
         self.send("event", dict(item=item, counts=self.counts.copy()))
         for observer in tuple(self._observers):
             try:
-                observer(item.copy())
+                observer(
+                    dict(item, subject_id=event.subject_id) if event.subject_id else item.copy()
+                )
             except Exception as exc:
                 logging.getLogger(__name__).warning("live_observer_failed %s", type(exc).__name__)
         return True

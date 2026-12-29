@@ -19,6 +19,7 @@ class Playback:
 
     def __init__(self, publish, command, perform=None, clock=monotonic):
         self.on_terminal = None
+        self.receipt = None
         self.publish = publish
         self.command = command
         self.perform = perform or self._silent
@@ -77,8 +78,9 @@ class Playback:
     def notify(self):
         self.publish("playback", self.state())
 
-    def start(self, text, audio, mime, mood, *, utterance_id=None):
+    def start(self, text, audio, mime, mood, *, utterance_id=None, receipt=None):
         self.stop()
+        self.receipt = receipt
         self.clip = Clip(utterance_id or uuid4().hex, text, audio, mime, mood)
         self.caption = text[:36]
         self.phase = "loading"
@@ -87,7 +89,10 @@ class Playback:
         self.command("play", self.state())
         return self.clip.id
 
-    def stop(self, phase="idle"):
+    def stop(self, phase="idle", *, outcome="withdrawn"):
+        receipt, self.receipt = self.receipt, None
+        if receipt and self.clip:
+            receipt(self.clip.id, outcome, self.position)
         if self.clip:
             if isinstance(self.clip.audio, Buffer):
                 self.clip.audio.close()
@@ -107,7 +112,7 @@ class Playback:
             self._terminal("failed")
 
     def _terminal(self, phase):
-        self.stop(phase)
+        self.stop(phase, outcome="played" if phase == "idle" else "failed")
         if self.on_terminal:
             self.on_terminal(phase)
 
@@ -133,7 +138,10 @@ class Playback:
         self.sequence = sequence
         self.updated = self.clock()
         if phase in ("ended", "failed"):
+            self.position = position
             return self._terminal("idle" if phase == "ended" else "failed")
+        if self.receipt and phase == "playing" and self.phase != "playing":
+            self.receipt(id, "started", position)
         changed = phase != self.phase
         self.phase = phase
         self.position = position

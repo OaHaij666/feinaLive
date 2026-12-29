@@ -382,6 +382,12 @@
               </div>
               <fieldset id="activityOptions">
                 <label
+                  >直播场景<select id="activityPreset">
+                    <option value="streamer">多智能体 · 自主直播</option>
+                    <option value="classic">经典 · 主播与游戏</option>
+                  </select></label
+                >
+                <label
                   >运行模式<select id="activityMode">
                     <option value="rehearsal">离线排练</option>
                     <option value="model">模型驱动</option>
@@ -404,6 +410,49 @@
                   >游戏目标<textarea id="activityGoal" rows="2" maxlength="500">
 观察局面，自己选择策略并推进游戏。</textarea>
                 </label>
+                <details id="teamSetup" class="options">
+                  <summary>角色与记忆</summary>
+                  <div class="activityLimits">
+                    <label>意图插件<select id="mindProvider"></select></label>
+                    <label>交流插件<select id="socialProvider"></select></label>
+                    <label>活动插件<select id="focusProvider"></select></label>
+                    <label>委托插件<select id="taskProvider"></select></label>
+                  </div>
+                  <label
+                    >角色存档标识<input
+                      id="characterKey"
+                      placeholder="留空按当前角色名隔离"
+                      maxlength="64"
+                      pattern="[A-Za-z0-9_\-]*"
+                  /></label>
+                  <label
+                    >游戏存档标识<input
+                      id="worldKey"
+                      placeholder="留空不记地图，切换存档请换标识"
+                      maxlength="64"
+                      pattern="[A-Za-z0-9_\-]*"
+                  /></label>
+                  <label class="line"
+                    ><input
+                      id="continuousOpt"
+                      type="checkbox"
+                      checked
+                    />完成后允许自主开始下一局</label
+                  >
+                  <label class="line"
+                    ><input id="episodeOpt" type="checkbox" checked />保留最近
+                    30 天的活动结果</label
+                  >
+                  <label class="line"
+                    ><input
+                      id="audienceOpt"
+                      type="checkbox"
+                    />记住观众主动提供的称呼</label
+                  >
+                  <p>
+                    称呼按角色、平台和房间隔离。使用模型时，相关记忆会随请求发送。
+                  </p>
+                </details>
                 <details class="options" id="activityPermissions" hidden>
                   <summary>
                     活动模型与授权工具 <span class="tag" id="scopeCount"></span>
@@ -411,6 +460,20 @@
                   <p>
                     勾选后对应活动可自动执行。仅列出已连接且允许自动调用的工具。
                   </p>
+                  <div class="activityLimits" id="teamModels">
+                    <label
+                      >意图模型 ID<input
+                        id="mindModel"
+                        placeholder="沿用默认模型"
+                        maxlength="128"
+                    /></label>
+                    <label
+                      >委托模型 ID<input
+                        id="taskModel"
+                        placeholder="沿用默认模型"
+                        maxlength="128"
+                    /></label>
+                  </div>
                   <div class="toolScope">
                     <div>
                       <label
@@ -432,6 +495,10 @@
                       <strong>游戏工具</strong>
                       <div id="gameTools"></div>
                     </div>
+                    <div id="taskToolGroup">
+                      <strong>委托只读工具</strong>
+                      <div id="taskTools"></div>
+                    </div>
                   </div>
                 </details>
                 <details class="options">
@@ -443,8 +510,8 @@
                         type="number"
                         required
                         min="1"
-                        max="500"
-                        value="30"
+                        max="50000"
+                        value="3000"
                     /></label>
                     <label
                       >游戏间隔（秒）<input
@@ -463,6 +530,48 @@
                         min="0"
                         max="3600"
                         value="0"
+                    /></label>
+                  </div>
+                  <div class="activityLimits" id="teamLimits">
+                    <label
+                      >场次请求上限<input
+                        id="teamBudget"
+                        type="number"
+                        min="1"
+                        max="50000"
+                        value="500"
+                    /></label>
+                    <label
+                      >每分钟上限<input
+                        id="minuteBudget"
+                        type="number"
+                        min="1"
+                        max="1000"
+                        value="60"
+                    /></label>
+                    <label
+                      >模型并发<input
+                        id="teamParallel"
+                        type="number"
+                        min="1"
+                        max="10"
+                        value="3"
+                    /></label>
+                    <label
+                      >任务并发<input
+                        id="workerCount"
+                        type="number"
+                        min="1"
+                        max="8"
+                        value="2"
+                    /></label>
+                    <label
+                      >复查间隔（秒）<input
+                        id="reviewDelay"
+                        type="number"
+                        min="3"
+                        max="3600"
+                        value="60"
                     /></label>
                   </div>
                   <p>闲聊设为 0 时，开场后仅由互动和战报唤醒主播。</p>
@@ -502,7 +611,51 @@
               <h2><i data-icon="chat"></i>活动现场</h2>
               <span class="grow"></span><span id="activityRoom"></span>
             </div>
+            <div id="mission" hidden>
+              <div class="line wrap">
+                <span class="grow" id="goalStatus"></span
+                ><button class="flat" type="button" id="proposeGoal">
+                  提议调整
+                </button>
+              </div>
+              <strong id="goalText"></strong>
+              <p id="worldStatus"></p>
+            </div>
             <div id="activityCards"></div>
+            <div id="teamDesk" hidden>
+              <div class="line wrap">
+                <strong>后台委托</strong
+                ><small id="usageStats" class="grow"></small>
+              </div>
+              <form class="line" id="delegateForm">
+                <input
+                  id="taskGoal"
+                  class="grow"
+                  required
+                  maxlength="500"
+                  placeholder="需要后台调查什么？"
+                  aria-label="委托内容"
+                />
+                <button id="delegateTask">委托</button>
+              </form>
+              <div id="jobs" class="teamList"></div>
+              <details class="options">
+                <summary>播出与约定</summary>
+                <div class="teamList" id="promises"></div>
+                <div class="teamList" id="receipts"></div>
+              </details>
+              <details class="options">
+                <summary>本机记忆</summary>
+                <div class="teamList" id="records"></div>
+                <button class="flat" type="button" id="moreRecords" hidden>
+                  查看更早的记忆
+                </button>
+              </details>
+              <details class="options">
+                <summary>运行记录</summary>
+                <div class="teamList" id="teamLog"></div>
+              </details>
+            </div>
             <div class="line">
               <strong>台词与战报</strong><span class="grow"></span
               ><span id="activityLineCount"></span>

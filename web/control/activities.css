@@ -298,3 +298,113 @@
     gap: 13px;
   }
 }
+#mission {
+  padding: 16px 92px 16px 18px;
+  background: #edf6ff url('/shared/postbird.svg') no-repeat right 14px center /
+    60px auto;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+#goalStatus {
+  color: #2462bc;
+  font-size: 12px;
+  font-weight: 650;
+}
+#goalText {
+  display: block;
+  margin: 4px 0;
+  font-size: 16px;
+}
+#worldStatus,
+#usageStats {
+  color: var(--muted);
+  font-size: 13px;
+}
+.activityCard[data-role='mind'] .actorIcon {
+  background-position: 40% center;
+}
+.activityCard[data-role='focus'] .actorIcon {
+  background: url('/shared/postbird.svg') center / contain no-repeat;
+}
+#teamDesk,
+#teamSetup[open] {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+#teamDesk details {
+  padding-block: 8px;
+  border-bottom: 1px dashed var(--line);
+}
+#teamDesk summary {
+  cursor: pointer;
+  color: #385788;
+  font-weight: 600;
+}
+#teamDesk input,
+#teamDesk .grow {
+  min-width: 0;
+}
+.crewRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  padding: 9px 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.crewRow b {
+  color: #2c619e;
+  font-weight: 600;
+}
+.crewRow span {
+  flex: 1 1 134px;
+}
+.crewRow + .crewRow {
+  border-top: 1px solid var(--line);
+}
+.teamList {
+  max-height: 222px;
+  overflow: auto;
+  scrollbar-color: #cadeef transparent;
+}
+.teamList:empty {
+  display: none;
+}
+#teamDesk .flat {
+  font-size: 12px;
+  padding: 4px 7px;
+}
+#teamSetup .activityLimits {
+  margin-top: 0;
+}
+#teamSetup select {
+  width: 100%;
+}
+#teamSetup label.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+#teamSetup label.line input {
+  flex: none;
+}
+#activityLines .focus strong {
+  background: #f0edff;
+  color: #6854b4;
+}
+@media (max-width: 475px) {
+  #mission {
+    padding-right: 58px;
+    background-size: 42px auto;
+    background-position: right 8px center;
+  }
+  #teamDesk .line {
+    gap: 7px;
+  }
+  .crewRow {
+    gap: 5px 8px;
+  }
+}

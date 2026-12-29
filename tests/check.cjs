@@ -115,6 +115,47 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
       document.querySelector('#toast').textContent.includes('笔记已保存'),
     )
     assert.equal((await api('activities/memory')).notes, '爱喝柠檬茶')
+    await a.selectOption('#activityPreset', 'streamer')
+    await a.click('#activityStart')
+    await a.waitForSelector('[data-role=mind][data-state=running]')
+    await a.waitForFunction(() =>
+      document.getElementById('receipts').textContent.includes('字幕已展示'),
+    )
+    await a.selectOption('#activityTarget', 'social')
+    await a.fill('#activityMessage', '绕去补给站还能剩几格？')
+    await a.click('#sendActivity')
+    await a.waitForFunction(
+      () =>
+        document.getElementById('jobs').textContent.includes('已交付') &&
+        document.getElementById('goalText').textContent.includes('补给站'),
+    )
+    a.once('dialog', (dialog) => dialog.accept('收齐碎片再回港'))
+    await a.click('#proposeGoal')
+    await a.waitForFunction(() =>
+      document
+        .getElementById('goalText')
+        .textContent.includes('收齐碎片再回港'),
+    )
+    await a.fill('#taskGoal', '核对本场目标')
+    await a.click('#delegateTask')
+    await a.waitForFunction(
+      () => document.querySelectorAll('#jobs .crewRow').length === 2,
+    )
+    await a.click('[data-role=focus] [data-op=pause]')
+    await a.waitForSelector('[data-role=focus][data-state=paused]')
+    await a.screenshot({ path: 'var/crew.png', fullPage: true })
+    await a.setViewportSize({ width: 375, height: 812 })
+    await a.screenshot({ path: 'var/crew-mobile.png', fullPage: true })
+    assert(
+      await a.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    )
+    await a.setViewportSize({ width: 1440, height: 940 })
+    await a.click('#activityStop')
+    await a.waitForSelector('#activityStart:visible')
+    await a.selectOption('#activityPreset', 'classic')
+    console.log('streamer, task, confirmed captions, goal and pause OK')
     await a.click('#activityStart')
     await a.waitForFunction(
       () => document.querySelector('#activityState').textContent === '运行中',

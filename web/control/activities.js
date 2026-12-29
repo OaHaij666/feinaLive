@@ -1,7 +1,16 @@
 import { $, el } from '/shared/net.js'
+import { crewDesk } from './crew.js'
 import { api, action, notice } from './common.js'
 
-const labels = { host: '主播', game: '游戏', avatar: '表演' }
+const labels = {
+  mind: '意图',
+  social: '交流',
+  focus: '游戏',
+  task: '委托',
+  host: '主播',
+  game: '游戏',
+  avatar: '表演',
+}
 const states = {
   running: '运行中',
   paused: '已暂停',
@@ -30,6 +39,8 @@ export function activityDesk() {
     lastLines,
     lastLocks,
     lastRun
+  const crew = crewDesk(command)
+  const team = () => $('activityPreset').value === 'streamer'
   const memory = $('activityMemory')
   async function readNotes() {
     const saved = await api('activities/memory')
@@ -51,24 +62,47 @@ export function activityDesk() {
   function options() {
     const model = $('activityMode').value === 'model',
       game = $('activityGame').checked
-    $('activityModeHint').textContent = model
-      ? '使用当前语言模型，会消耗模型额度。仅勾选可信工具。'
-      : '用预设台词和模拟战报排练，无需语言模型。'
+    crew.options(team(), model, scene)
+    $('activityModeHint').textContent =
+      team() && !model
+        ? '离线模拟星图。向交流角色发送「绕去补给站」即可体验改道与后台计算。'
+        : model
+          ? '使用当前语言模型，会消耗模型额度。仅勾选可信工具。'
+          : '用预设台词和模拟战报排练，无需语言模型。'
     $('activityPermissions').hidden = !model
-    $('gameGoalLabel').hidden = !game || !model
+    $('gameGoalLabel').hidden = !game || (!model && !team())
     $('gameToolGroup').hidden = !game
     $('gameDelay').disabled = !game
     $('scopeCount').textContent =
-      selected('host').length + (game ? selected('game').length : 0) + ' 项'
+      selected('host').length +
+      (game ? selected('game').length : 0) +
+      (team() ? selected('task').length : 0) +
+      ' 项'
     let warning = scene.error || ''
-    if (!scene.roles?.includes('host'))
+    if (team() && !scene.streamer) warning = '请先启用多智能体直播插件。'
+    else if (
+      team() &&
+      (!$('mindProvider').value ||
+        !$('socialProvider').value ||
+        (game && !$('focusProvider').value))
+    )
+      warning = '请先启用所需角色插件。'
+    else if (!team() && !scene.roles?.includes('host'))
       warning = '请在插件管理中启用主播活动及其依赖。'
-    else if (game && !scene.roles.includes('game') && !scene.run)
+    else if (!team() && game && !scene.roles.includes('game') && !scene.run)
       warning = '游戏插件已停用。取消勾选后可单独启动主播。'
     else if (!scene.run && model && !scene.model)
       warning = '请在服务与角色中配置语言模型，并启用场景模型桥。'
     else if (!scene.run && model && game && !selected('game').length)
       warning = '请在授权工具中选择游戏工具，或先单独启动主播。'
+    else if (
+      !scene.run &&
+      team() &&
+      model &&
+      game &&
+      !selected('game').some((name) => scene.streamer?.readonly.includes(name))
+    )
+      warning = '请为游戏勾选一个带「只读」标记的观察工具。'
     else if (!scene.run && $('activitySpeak').checked && !scene.speech)
       warning = '语音播报需要打开直播页并启用播报队列。'
     $('activityWarning').hidden = !warning
@@ -77,7 +111,18 @@ export function activityDesk() {
       !!scene.run || pending || !!warning || (model && !!scene.blocked?.length)
     $('activityStop').disabled = pending || !scene.run
   }
-  $('activityOptions').onchange = options
+  $('activityOptions').onchange = () => {
+    options()
+    cards()
+  }
+  $('activityMode').onchange = () => {
+    $('continuousOpt').checked = $('activityMode').value === 'rehearsal'
+  }
+  $('activityPreset').onchange = () => {
+    $('activityTurns').value = team() ? 3000 : 30
+    lastTools = null
+    scopes()
+  }
   async function command(path, data) {
     if (pending) return
     pending = true
@@ -95,6 +140,8 @@ export function activityDesk() {
     const model = $('activityMode').value === 'model',
       game = $('activityGame').checked
     await command('start', {
+      preset: $('activityPreset').value,
+      ...(team() ? crew.settings(model, game, selected, scene) : {}),
       mode: $('activityMode').value,
       game,
       speak: $('activitySpeak').checked,
@@ -123,23 +170,32 @@ export function activityDesk() {
   })
   function scopes() {
     const names = scene.tools || [],
-      key = JSON.stringify([names, scene.run])
+      key = JSON.stringify([names, scene.run, team(), scene.streamer?.readonly])
     if (key === lastTools) return
     lastTools = key
-    for (const role of ['host', 'game']) {
+    for (const role of ['host', 'game', 'task']) {
       const checked = new Set(
         scene.options?.[role + '_tools'] ?? selected(role),
       )
       const root = $(role + 'Tools')
       root.replaceChildren()
-      if (!names.length) root.append(el('p', '', '暂无可用工具'))
-      for (const name of names) {
+      const available = role === 'task' ? scene.streamer?.readonly || [] : names
+      if (!available.length) root.append(el('p', '', '暂无可用工具'))
+      for (const name of available) {
         const item = el('label', 'toolCheck'),
           input = el('input', '')
         input.type = 'checkbox'
         input.value = name
         input.checked = checked.has(name)
-        item.append(input, document.createTextNode(name))
+        item.append(
+          input,
+          document.createTextNode(
+            name +
+              (team() && scene.streamer?.readonly.includes(name)
+                ? ' · 只读'
+                : ''),
+          ),
+        )
         root.append(item)
       }
     }
@@ -149,6 +205,7 @@ export function activityDesk() {
       activities = scene.activities || {},
       key = JSON.stringify([
         activities,
+        team(),
         id,
         scene.blocked,
         $('activityGame').checked,
@@ -157,9 +214,14 @@ export function activityDesk() {
     lastCards = key
     const root = $('activityCards')
     root.replaceChildren()
-    for (const role of ['host', 'game']) {
+    const roles = team() ? ['social', 'mind', 'focus'] : ['host', 'game']
+    for (const role of roles) {
       const item = activities[role]
-      if (!item && role === 'game' && (id || !$('activityGame').checked))
+      if (
+        !item &&
+        ['focus', 'game'].includes(role) &&
+        (id || !$('activityGame').checked)
+      )
         continue
       const card = el('section', 'activityCard')
       card.dataset.role = role
@@ -171,7 +233,11 @@ export function activityDesk() {
       if (exhausted && state === 'finished') label = '轮数已满'
       const details = el('div', 'grow')
       details.append(
-        el('strong', '', role === 'host' ? '主播互动' : '游戏活动'),
+        el(
+          'strong',
+          '',
+          team() ? crew.names[role] : role === 'host' ? '主播互动' : '游戏活动',
+        ),
         el('span', '', label),
       )
       details.append(
@@ -180,9 +246,11 @@ export function activityDesk() {
           '',
           item
             ? `已用 ${count} / ${scene.options.turns} 轮${item.pending ? '　待处理 ' + item.pending + ' 条' : ''}`
-            : role === 'host'
-              ? '根据弹幕和战报决定是否开口'
-              : '独立推进游戏，向主播报告进展',
+            : team()
+              ? crew.hints[role]
+              : role === 'host'
+                ? '根据弹幕和战报决定是否开口'
+                : '独立推进游戏，向主播报告进展',
         ),
       )
       card.append(el('div', 'actorIcon'), details)
@@ -214,6 +282,11 @@ export function activityDesk() {
       root.append(card)
     }
     const target = $('activityTarget')
+    const old = target.value
+    target.replaceChildren(
+      ...roles.map((role) => new Option(labels[role], role)),
+    )
+    if (roles.includes(old)) target.value = old
     for (const option of target.options)
       option.disabled = !['running', 'paused'].includes(
         activities[option.value]?.state,
@@ -247,7 +320,11 @@ export function activityDesk() {
         .map((item) => {
           const li = el('li', item.source)
           li.append(
-            el('strong', '', item.source === 'host' ? '台词' : '战报'),
+            el(
+              'strong',
+              '',
+              ['host', 'social'].includes(item.source) ? '台词' : '战报',
+            ),
             el('span', '', item.text),
           )
           return li
@@ -263,7 +340,9 @@ export function activityDesk() {
       lastRun = scene.run
       if (active) {
         const o = scene.options
+        $('activityPreset').value = o.preset
         $('activityMode').value = o.mode
+        if (team()) crew.load(o)
         $('activityGame').checked = o.game
         $('activitySpeak').checked = o.speak
         $('activityGoal').value = o.goal
@@ -312,6 +391,7 @@ export function activityDesk() {
     options()
     cards()
     transcript()
+    crew.render(scene)
   }
   $('activityGame').addEventListener('change', cards)
   return {

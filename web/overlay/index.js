@@ -11,14 +11,24 @@ const post = (...args) => send(...args),
   plugins = components(post, stage.mirror)
 let captionTimer,
   playing = false
-function line(text) {
+function line(text, id, epoch) {
   clearTimeout(captionTimer)
   if (playing) return
   const chars = Array.from(text)
   function next() {
     const part = chars.splice(0, 35).join('')
     $('caption').textContent = part
-    if (part) captionTimer = setTimeout(next, Math.max(3600, part.length * 145))
+    if (part) {
+      if (!chars.length && id && owner) {
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (owner && !playing && $('caption').textContent === part)
+              post('caption', { id, epoch })
+          }),
+        )
+      }
+      captionTimer = setTimeout(next, Math.max(3600, part.length * 145))
+    }
   }
   next()
 }
@@ -72,7 +82,7 @@ const send = connect(({ type, body }) => {
       }
       break
     case 'line':
-      line(body.text)
+      line(body.text, body.id, body.epoch)
       break
     case 'playback':
       playback(body)

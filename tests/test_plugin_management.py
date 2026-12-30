@@ -81,7 +81,14 @@ class Management(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("voice", items["broadcast"]["dependencies"])
                 self.assertEqual(
                     items["credentials"]["affected"],
-                    ["text", "agent-text", "agent-loop", "scene-agent", "agent-harness"],
+                    [
+                        "embedding",
+                        "text",
+                        "agent-text",
+                        "agent-loop",
+                        "scene-agent",
+                        "agent-harness",
+                    ],
                 )
                 self.assertNotIn("mcp", items["tools"]["affected"])
                 with self.assertRaises(LookupError):

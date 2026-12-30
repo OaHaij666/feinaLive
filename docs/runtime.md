@@ -110,6 +110,18 @@ uv sync --locked --python 3.12 --extra tha --inexact
 
 「送播」在新音频就绪后替换当前语句，保留等待项。「排队」最多等待 20 条。每条语音使用提交时的服务和音色。提前合成、流式语音默认关闭。部分服务可以流式播放 MP3，WAV 收齐后再播放。取消本地任务后，已发送的远程请求仍可能产生费用。
 
+### 模型与语音服务迁移
+
+- 语言模型可使用 OpenAI、Anthropic、Gemini、DeepSeek，或通义千问、火山方舟、Kimi、Ollama 等 OpenAI 兼容网关。工具、图片、结构化输出是否可组合取决于协议与所选模型。下拉菜单提供预设，可在保存前修改地址与模型 ID。
+- 语音支持 Windows 系统音色、校准音、OpenAI Realtime、OpenAI Speech 兼容接口、Azure Speech、豆包、通义千问、MiniMax 和 ElevenLabs。是否显示流式播放选项由适配器决定。OpenAI Realtime 收齐本次合成的音频后输出 24 kHz 单声道 WAV。通义千问语音每次最多 600 字符。
+- 升级会读取原来的地址、模型 ID 和音色。旧模型退役后，在「服务与角色」选用账户支持的新模型并重新保存。使用官方 OpenAI Speech 的用户可切换到 OpenAI Realtime 并保存凭据，再通过试听确认音色。兼容网关继续按其支持的协议配置。见 [OpenAI 退役清单](https://developers.openai.com/api/docs/deprecations)、[OpenAI 语音指南](https://developers.openai.com/api/docs/guides/text-to-speech)、[通义千问语音 API](https://www.alibabacloud.com/help/en/model-studio/qwen-tts-api)。
+
+### 向量模型
+
+「服务与角色」里的「向量模型」默认未启用。启用时选择 OpenAI、OpenAI 兼容、Gemini、Ollama 或通义千问，保存后在测试框每行输入一段文本。维度留空时使用模型默认值。测试结果显示返回条数和维度。每次测试都会把输入发送到已保存的服务端点。
+
+插件或本机客户端可通过[向量接口](contracts/gateway.md#文本向量)显式调用。配置向量模型不会把已有直播记录自动向量化，记忆插件继续使用原有存储与召回路径。
+
 ## 常见问题
 
 | 观察到的现象 | 检查方法 |

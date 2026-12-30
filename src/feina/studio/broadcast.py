@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from feina.playout import Buffer, Playback
 from feina.voice import Audio, media_type
+from feina.voice.audio import describe
 
 type Synthesize = Callable[[str], Awaitable[Audio]]
 
@@ -131,6 +132,7 @@ class Broadcast:
                         if buffer.failed:
                             raise ValueError("音频流已中断")
                         data = bytes(buffer.data)
+                        describe(data)
             # A cancelled provider may still finish an in-flight native operation.
             if self.task is not asyncio.current_task():
                 return None

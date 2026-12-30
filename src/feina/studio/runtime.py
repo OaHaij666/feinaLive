@@ -8,6 +8,7 @@ from feina.config import Store
 from feina.contracts.memory import Memory
 from feina.contracts.show import Director
 from feina.contracts.tools import ToolCalls
+from feina.embedding import Embedder
 from feina.live import Session
 from feina.playout import Playback
 from feina.text import Generator
@@ -32,6 +33,7 @@ class Studio(View):
     room = Service(Session)
     audio = Service(Playback)
     model = Service(Generator)
+    embedding = Service(Embedder)
     speech = Service(Synthesizer)
     tools = Service(Registry)
     calls = Service(ToolCalls)
@@ -175,4 +177,5 @@ class Studio(View):
             self.audio.control(action, volume)
 
     async def speak(self, text, mood):
+        self.speech.validate_text(text)
         return await self.broadcast.speak(text, mood)

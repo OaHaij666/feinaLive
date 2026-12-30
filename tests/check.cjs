@@ -546,6 +546,20 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
       { timeout: 20000 },
     )
     assert.equal(await a.locator('#toast').textContent(), '服务配置已保存')
+    await a.selectOption('#embeddingProvider', 'compatible')
+    const embedding = a.locator('#embedding')
+    await embedding.getByLabel('服务地址').fill(process.env.TEST_MODEL_URL)
+    await embedding.getByLabel('向量维度（可选）').fill('2')
+    const savedEmbedding = a.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/settings/embedding') && response.ok(),
+    )
+    await embedding.getByRole('button', { name: '保存配置' }).click()
+    await savedEmbedding
+    await embedding.getByLabel('向量测试文本').fill('星图\n起飞')
+    await embedding.getByRole('button', { name: '测试向量生成' }).click()
+    await embedding.getByText('生成 2 条向量，每条 2 维').waitFor()
+    console.log('embedding settings and batch generation OK')
     await a.getByText('服务配置已保存').waitFor()
     await a.click('[data-page=activities]')
     await a.selectOption('#activityMode', 'model')

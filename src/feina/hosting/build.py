@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from feina.gateway.apps import Applications, offline
 from feina.kernel import Context, Kernel, Plugin
 from feina.plugins.base import Workspace, environment
-from feina.plugins.models import TextPlugin, VoicePlugin
+from feina.plugins.models import EmbeddingPlugin, TextPlugin, VoicePlugin
 from feina.studio.runtime import Studio
 
 from .catalog import BUILTINS as BUILTINS
@@ -50,7 +50,10 @@ async def assemble(root, data, ports, *, recover=True):
         studio = Studio(
             kernel.require,
             dict(ports),
-            {plugin.options.kind: plugin.options for plugin in (TextPlugin, VoicePlugin)},
+            {
+                plugin.options.kind: plugin.options
+                for plugin in (TextPlugin, VoicePlugin, EmbeddingPlugin)
+            },
             VoicePlugin.list_voices,
         )
         management = Management(kernel, data, studio.service_changes)

@@ -28,9 +28,13 @@ def describe(data):
         try:
             with wave.open(io.BytesIO(data), "rb") as stream:
                 rate = stream.getframerate()
-                return Description(
-                    mime, len(data), stream.getnframes() / rate, rate, stream.getnchannels()
-                )
-        except (wave.Error, EOFError, ZeroDivisionError):
-            pass
+                frames = stream.getnframes()
+                if frames <= 0:
+                    raise ValueError("WAV 没有音频样本")
+                stream.setpos(frames - 1)
+                if len(stream.readframes(1)) != stream.getnchannels() * stream.getsampwidth():
+                    raise ValueError("WAV 音频不完整")
+                return Description(mime, len(data), frames / rate, rate, stream.getnchannels())
+        except (wave.Error, EOFError, ZeroDivisionError) as exc:
+            raise ValueError("WAV 音频格式不完整") from exc
     return Description(mime, len(data))

@@ -25,6 +25,7 @@ class Call:
 class Answer:
     text: str
     calls: tuple[Call, ...] = ()
+    continuation: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)

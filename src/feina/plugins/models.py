@@ -5,7 +5,7 @@ from contextlib import aclosing, asynccontextmanager
 
 import httpx
 
-from feina import text, voice
+from feina import embedding, text, voice
 from feina.config import Store
 from feina.config.catalog import Credentials, Options
 from feina.kernel import Context, Plugin
@@ -126,3 +126,24 @@ class VoicePlugin(Plugin):
 
     async def setup(self, ctx: Context):
         ctx.provide(voice.Synthesizer, await provider(ctx, self.options, Speech))
+
+
+class Embeddings(embedding.Embeddings):
+    def __init__(self, requests, *args):
+        super().__init__(*args)
+        self.requests = requests
+
+    async def embed(self, texts):
+        async with self.requests.enter(), asyncio.timeout(80):
+            return await super().embed(texts)
+
+
+class EmbeddingPlugin(Plugin):
+    id = "embedding"
+    requires = (Store, Credentials)
+    provides = (embedding.Embedder,)
+    sections = {"embedding": embedding.EmbeddingRoute}
+    options = Options("embedding", embedding.PRESETS, embedding.PROTOCOLS)
+
+    async def setup(self, ctx: Context):
+        ctx.provide(embedding.Embedder, await provider(ctx, self.options, Embeddings))

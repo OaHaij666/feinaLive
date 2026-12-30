@@ -13,7 +13,13 @@ export const moods = {
 function routeForm(kind, saved, options, voices, changed) {
   const form = el('form', 'panel stack')
   form.id = kind
-  form.append(el('h2', '', kind === 'text' ? '语言模型' : '语音合成'))
+  form.append(
+    el(
+      'h2',
+      '',
+      { text: '语言模型', voice: '语音合成', embedding: '向量模型' }[kind],
+    ),
+  )
   function field(label, type = 'input') {
     const node = el(type, '')
     const wrap = el('label', '', label)
@@ -36,7 +42,23 @@ function routeForm(kind, saved, options, voices, changed) {
   key.autocomplete = 'new-password'
   system.add(new Option('跟随系统', ''))
   for (const name of voices) system.add(new Option(name, name))
-  const advanced = optionsFor(form, kind, voice)
+  const vector = kind === 'embedding'
+  const dimensions = vector ? field('向量维度（可选）') : null
+  if (dimensions) {
+    dimensions.type = 'number'
+    dimensions.min = 1
+    dimensions.max = 8192
+  }
+  const advanced = vector
+    ? {
+        load(_, value) {
+          dimensions.value = value.dimensions ?? ''
+        },
+        save() {
+          return { dimensions: dimensions.value ? +dimensions.value : null }
+        },
+      }
+    : optionsFor(form, kind, voice, options)
   const hint = el('p', '')
   form.append(hint, el('button', 'main', '保存配置'))
   $('routes').append(form)
@@ -58,12 +80,15 @@ function routeForm(kind, saved, options, voices, changed) {
         : '可选'
     url.parentElement.hidden = key.parentElement.hidden = !o.url
     model.parentElement.hidden = !o.model && !o.model_hint
+    if (dimensions) dimensions.parentElement.hidden = o.protocol === 'none'
     voice.parentElement.hidden = !o.voice
     system.parentElement.hidden = provider.value !== 'sapi'
     advanced.load(provider.value, v)
     hint.textContent =
       o.protocol === 'none'
-        ? '未启用时仍可手动输入文本送播。'
+        ? vector
+          ? '向量生成未启用。'
+          : '未启用时仍可手动输入文本送播。'
         : o.url
           ? `协议 ${o.protocol} · ${o.capabilities.length ? o.capabilities.join('、') + '，以实际模型支持为准。' : ''}调用时会向该服务发送内容。`
           : o.capabilities.join(' · ') || '仅用于校准声音和口型'
@@ -91,6 +116,31 @@ function routeForm(kind, saved, options, voices, changed) {
     load()
     notice('服务配置已保存')
   })
+  if (vector) {
+    const input = field('向量测试文本', 'textarea')
+    const button = el('button', 'flat', '测试向量生成')
+    const result = el('p', '')
+    result.setAttribute('role', 'status')
+    button.type = 'button'
+    form.append(button, result)
+    button.onclick = action(async () => {
+      if (
+        provider.value !== saved.provider ||
+        url.value.trim() !== saved.url ||
+        model.value.trim() !== saved.model ||
+        (dimensions.value ? +dimensions.value : null) !== saved.dimensions ||
+        key.value
+      )
+        throw Error('请先保存向量模型配置')
+      result.textContent = ''
+      const texts = input.value
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+      const batch = await api('embeddings', { texts })
+      result.textContent = `生成 ${batch.vectors.length} 条向量，每条 ${batch.dimensions} 维`
+    })
+  }
   return () => {
     if (
       provider.value !== saved.provider ||
@@ -113,6 +163,7 @@ export function setup(config, go) {
     rehearsal.reset,
   )
   routeForm('voice', current.voice, presets.voice, voices)
+  routeForm('embedding', current.embedding, presets.embedding, [])
   for (const k of ['name', 'prompt']) $(k).value = current.profile[k]
   $('profile').onclick = action(async () => {
     await put('profile', { name: $('name').value, prompt: $('prompt').value })

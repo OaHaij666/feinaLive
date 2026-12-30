@@ -65,7 +65,7 @@ class Providers(unittest.IsolatedAsyncioTestCase):
             ]:
                 catalog = Catalog(module.__name__, module.PRESETS, module.PROTOCOLS, DummyVault())
                 for name, opt in module.PRESETS.items():
-                    if not opt.url:
+                    if not opt.url or opt.protocol == "realtime":  # Separate WebSocket fixture.
                         continue
                     with self.subTest(name=name):
                         r = route(provider=name, url=opt.url, model=opt.model, voice=opt.voice)
@@ -86,7 +86,7 @@ class Providers(unittest.IsolatedAsyncioTestCase):
 
         route = voice.VoiceRoute(provider="tone")
         catalog = Mock()
-        catalog.resolve.return_value = (voice.tone, "")
+        catalog.resolve.return_value = (voice.PROTOCOLS["tone"], "")
         speech = voice.Speech(None, lambda: route, catalog)
         queued = speech.bind()
         route = voice.VoiceRoute(provider="custom")

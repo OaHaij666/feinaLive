@@ -1,7 +1,6 @@
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 
 from feina import text
 from feina.config import Store
@@ -12,6 +11,7 @@ from feina.plugins.agent import DefaultLoopPlugin, HarnessPlugin
 from feina.plugins.agent_text import TextModelPlugin
 from feina.plugins.base import Configuration, environment, schemas_for
 from feina.plugins.tools import SystemTools, ToolsPlugin
+from feina.text.providers import TextRoute
 
 
 class Integration(unittest.IsolatedAsyncioTestCase):
@@ -60,21 +60,21 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.session.followup("time"), "finished")
         self.assertEqual(self.automatic, [True, True])
         request = self.requests[-1]
-        route = SimpleNamespace(model="local", url="http://localhost")
 
-        def encode(protocol):
+        def encode(protocol, provider):
+            route = TextRoute(provider=provider, model="local", url="http://localhost")
             return text.PROTOCOLS[protocol](request).encode(route, "", False)[2]
 
-        chat = encode("chat")["messages"]
+        chat = encode("chat", "custom")["messages"]
         self.assertEqual(
             [m["role"] for m in chat], ["user", "assistant", "tool", "assistant", "tool"]
         )
         self.assertEqual([chat[i]["tool_call_id"] for i in [2, 4]], ["call0", "call1"])
-        messages = encode("messages")["messages"]
+        messages = encode("messages", "claude")["messages"]
         self.assertEqual(
             [messages[i]["content"][0]["tool_use_id"] for i in [2, 4]], ["call0", "call1"]
         )
-        gemini = encode("gemini")["contents"]
+        gemini = encode("gemini", "gemini")["contents"]
         self.assertEqual(
             [gemini[i]["parts"][-1]["thoughtSignature"] for i in [1, 3]], ["sig0", "sig1"]
         )

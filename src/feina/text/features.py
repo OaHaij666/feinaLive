@@ -67,6 +67,29 @@ def check_schema(schema):
         raise ValueError("结构化输出定义无效") from exc
 
 
+def closed_schema(schema, *, require_all=False):
+    """Check object constraints at schema nodes, including nested array/union branches."""
+
+    def visit(node):
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "object" or "properties" in node:
+            if node.get("additionalProperties") is not False:
+                raise ValueError("所选模型要求对象 Schema 设置 additionalProperties: false")
+            if require_all and set(node.get("properties", {})) != set(node.get("required", [])):
+                raise ValueError("所选模型要求严格 Schema 将所有属性列入 required")
+        for key in ("properties", "patternProperties", "$defs", "dependentSchemas"):
+            for child in node.get(key, {}).values():
+                visit(child)
+        for key in ("items", "not", "if", "then", "else", "contains", "additionalProperties"):
+            visit(node.get(key))
+        for key in ("anyOf", "allOf", "oneOf", "prefixItems"):
+            for child in node.get(key, []):
+                visit(child)
+
+    visit(schema)
+
+
 def parse_result(raw, schema):
     try:
         value = json.loads(raw)

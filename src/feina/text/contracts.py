@@ -28,6 +28,7 @@ class ToolBatch:
     results: tuple[ToolResult, ...]
     text: str = ""
     after: str = ""
+    continuation: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ class Request:
 
     batches: tuple[ToolBatch, ...] = ()
     model_id: str = ""
+    manual_results: bool = False
 
     @property
     def feedback_batches(self):
@@ -73,6 +75,7 @@ class Reply:
     text: str
     calls: tuple[Proposal, ...] = ()
     structured: dict | None = None
+    continuation: tuple[str, str] | None = None
 
 
 class Generator(Protocol):

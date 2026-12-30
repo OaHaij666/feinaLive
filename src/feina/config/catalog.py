@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from keyring.errors import KeyringError
+
 from . import Route
 
 
@@ -45,7 +47,7 @@ class Options:
             raise ValueError("请填写音色 ID")
         if not option.url and route.url:
             raise ValueError("本地实现不接受远程地址")
-        if option.protocol not in self.implementations:
+        if option.protocol != "none" and option.protocol not in self.implementations:
             raise ValueError("服务适配器未注册")
         return option
 
@@ -66,13 +68,30 @@ class Options:
         }
 
 
+def read_key(vault, route, kind, *, required=False):
+    if vault is None:
+        if required:
+            raise ValueError("系统凭据服务未启用")
+        return ""
+    try:
+        return vault.read(route.account(kind))
+    except KeyringError as exc:
+        if required:
+            raise ValueError("系统凭据库不可用，请检查系统设置") from exc
+        return ""
+
+
 @dataclass
 class Catalog(Options):
     vault: Credentials = field(repr=False)
 
     def resolve(self, route: Route):
         option = self.validate(route)
-        key = self.vault.read(route.account(self.kind)) if option.url else ""
+        if option.protocol == "none":
+            raise ValueError("请先选择模型服务")
+        key = (
+            read_key(self.vault, route, self.kind, required=option.needs_key) if option.url else ""
+        )
         if option.needs_key and not key:
             raise ValueError("请先在服务配置中设置密钥")
         return self.implementations[option.protocol], key

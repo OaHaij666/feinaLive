@@ -42,17 +42,88 @@ class StudioPlugins(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
 
+    async def test_embedding_api_and_disabled_llm_configuration(self):
+        from keyring.errors import NoKeyringError
+
+        self.assertEqual(
+            (await self.client.post("/api/embeddings", json={"texts": ["test"]})).status_code, 422
+        )
+        config = {
+            "provider": "ollama",
+            "url": "http://127.0.0.1:11434",
+            "model": "fixture",
+            "dimensions": 2,
+        }
+        with patch("keyring.get_password", side_effect=NoKeyringError):
+            self.assertEqual(
+                (await self.client.put("/api/settings/embedding", json=config)).status_code, 200
+            )
+            self.assertEqual((await self.client.get("/api/settings")).status_code, 200)
+            transport = httpx.MockTransport(
+                lambda _: httpx.Response(200, json={"embeddings": [[0, 1]]})
+            )
+            async with httpx.AsyncClient(transport=transport) as upstream:
+                with patch.object(self.s.embedding, "client", upstream):
+                    result = await self.client.post("/api/embeddings", json={"texts": ["test"]})
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(result.json()["vectors"], [[0, 1]])
+            self.assertEqual(
+                (
+                    await self.client.put(
+                        "/api/settings/text",
+                        json={
+                            "provider": "ollama",
+                            "url": "http://localhost:bad/v1",
+                            "model": "fixture",
+                        },
+                    )
+                ).status_code,
+                422,
+            )
+            llm = {"provider": "ollama", "url": "http://127.0.0.1:11434/v1", "model": "fixture"}
+            self.assertEqual(
+                (await self.client.put("/api/settings/text", json=llm)).status_code, 200
+            )
+            self.assertEqual(
+                (
+                    await self.client.put(
+                        "/api/settings/text", json={**llm, "model": "nomic-embed-text"}
+                    )
+                ).status_code,
+                422,
+            )
+            self.assertEqual(
+                (
+                    await self.client.put("/api/settings/text", json={"provider": "disabled"})
+                ).status_code,
+                200,
+            )
+            self.assertEqual(
+                (await self.client.post("/api/generate", json={"text": "test"})).status_code, 422
+            )
+
     async def test_settings_round_trip_and_credentials_dependencies(self):
         self.assertEqual(
             set(SCHEMAS),
-            {"profile", "layout", "scenes", "tools", "mcp", "text", "voice", "avatar", "memory"},
+            {
+                "profile",
+                "layout",
+                "scenes",
+                "tools",
+                "mcp",
+                "text",
+                "voice",
+                "avatar",
+                "memory",
+                "embedding",
+            },
         )
         self.assertEqual(self.s.settings.store["avatar"].driver, "puppet")
         await self.s.settings.update("profile", {"name": "demo"})
         room = await self.s.switch(Room())
         first, tools, playback = self.s.model, self.s.tools, self.s.audio
         await self.kernel.disable("credentials")
-        for name in ("text", "voice", "broadcast"):
+        for name in ("text", "voice", "embedding", "broadcast"):
             self.assertIs(self.kernel.status(name).state, State.WAITING)
         self.assertEqual((await self.state())["session"], room)
         self.assertIs(self.s.tools, tools)

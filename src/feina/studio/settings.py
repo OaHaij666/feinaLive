@@ -2,7 +2,8 @@ from collections.abc import Awaitable, Callable
 
 from feina.avatar.stage import Stage
 from feina.config import Store
-from feina.config.catalog import Credentials, Options
+from feina.config.catalog import Credentials, Options, read_key
+from feina.text.providers import generation_model
 from feina.tools.mcp import Connections
 
 from .screens import Screens
@@ -30,7 +31,7 @@ class Settings(View):
         result = store.snapshot()
         vault = self.optional(Credentials)
         for k in self.catalogs.keys() & result.keys():
-            result[k]["has_key"] = bool(vault and store[k].url and vault.read(store[k].account(k)))
+            result[k]["has_key"] = bool(vault and store[k].url and read_key(vault, store[k], k))
         return dict(
             current=result,
             voices=voices,
@@ -51,12 +52,16 @@ class Settings(View):
         record = self.store.schemas[key].model_validate(body)
         if key in self.catalogs:
             preset = self.catalogs[key].validate(record)
+            if key == "text":
+                generation_model(record.model)
             if preset.url:
                 account = record.account(key)
                 if secret is not None and (not isinstance(secret, str) or len(secret) > 1800):
                     raise ValueError("无效密钥")
                 if preset.needs_key and not (
-                    secret if secret is not None else self.vault.read(account)
+                    secret
+                    if secret is not None
+                    else read_key(self.vault, record, key, required=True)
                 ):
                     raise ValueError("该服务需要密钥")
                 if secret is not None:

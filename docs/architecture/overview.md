@@ -117,6 +117,16 @@ flowchart TD
 
 例如停用 `avatar` 时，`avatar-tools` 撤回表演工具，`lip-sync` 解除口型回调，播放器和队列继续工作。恢复后会按当前电平重新绑定。停用 `voice` 时，`broadcast` 会停止当前语句并清空队列，恢复后需要重新提交。详细归属见[工作台插件实操](../plugin-development/studio.md)与[决策记录](../decisions/004-studio-activation.md)。
 
+## 模型接入
+
+文本生成 `Generator`、语音合成 `Synthesizer` 与向量生成 `Embedder` 通过各自的插件注册。配置层复用地址校验、按服务区分的凭据和服务商预设，协议适配器负责各自的请求、响应与能力边界。设计参考 [LiteLLM 的协议转换接口](https://github.com/BerriAI/litellm/blob/main/litellm/llms/base_llm/chat/transformation.py)和 [AI SDK 的独立模型接口](https://ai-sdk.dev/providers/community-providers/custom-providers)。
+
+DeepSeek 的思考数据只在同模型路由的同轮工具调用中由 Agent 回传。公开生成接口不返回思考数据，手动反馈工具结果时使用非思考模式。见 [DeepSeek 思考模式](https://api-docs.deepseek.com/guides/thinking_mode/)。
+
+语音队列以语句为单位绑定路由，取消时关闭关联的流，并在原生合成退出后释放 Windows 系统音色的并发名额。语句生命周期参考 [Pipecat 的 TTS 音频上下文](https://github.com/pipecat-ai/pipecat/blob/main/src/pipecat/services/tts_service.py)。
+
+向量插件负责按协议请求、校验和排序。通义千问 `text-embedding-v4` 适配器最多向上游每批发送 10 条文本。存储、索引和召回由调用方决定。见 [百炼 OpenAI 兼容向量接口](https://www.alibabacloud.com/help/en/model-studio/embedding-interfaces-compatible-with-openai)。
+
 ## 已装配的活动与认知
 
 工作台默认使用[四类 Agent 场景](streamer/implementation.md)。`streamer` 注册场景、信箱和活动工厂目录。角色插件贡献 Mind、Social、Focus 和 Task 工厂。每场重新建立实例地址、预算与上下文。辅助记忆插件各自启停。通信方式与完整图示见[智能体架构](streamer/README.md)。

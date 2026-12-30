@@ -1,6 +1,6 @@
 import { el } from '/shared/net.js'
 
-export function optionsFor(form, kind, voice) {
+export function optionsFor(form, kind, voice, options) {
   const box = el('details', 'options')
   const checks = new Map()
   const stack = el('div', 'stack')
@@ -73,9 +73,7 @@ export function optionsFor(form, kind, voice) {
   return {
     load(provider, v) {
       const stream = checks.get('streaming')
-      stream.disabled = !['compatible', 'openai', 'eleven', 'doubao'].includes(
-        provider,
-      )
+      stream.disabled = !options[provider].features.includes('stream')
       stream.checked = !stream.disabled && !!v.streaming
       checks.get('prefetch').checked = !!v.prefetch
       label.hidden = voice.parentElement.hidden

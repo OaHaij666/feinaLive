@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1] / "src/feina"
 
 class Boundaries(unittest.TestCase):
     def test_dependency_direction(self):
-        features = {"live", "tools", "text", "voice", "avatar", "playout"}
+        features = {"live", "tools", "text", "embedding", "voice", "avatar", "playout"}
         allowed = {k: {"config"} for k in features}
         allowed.update(
             kernel=set(),

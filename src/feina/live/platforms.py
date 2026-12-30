@@ -32,4 +32,9 @@ class Platforms:
         if (item.mode == "direct") != bool(item.connector) or item.lease <= 0:
             raise ValueError("直播平台接入配置无效")
         self.items[item.id] = item
-        return lambda: self.items.pop(item.id, None)
+
+        def remove():
+            if self.items.get(item.id) is item:
+                del self.items[item.id]
+
+        return remove

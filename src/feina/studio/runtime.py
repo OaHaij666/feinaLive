@@ -79,6 +79,7 @@ class Studio(View):
             settings_application=self.settings.application(),
             ports=self.ports,
             session=room.active if room else None,
+            live_connection=room.connection() if room else None,
             platforms=list(room.platforms) if room else [],
             live_platforms=room.describe() if room else [],
             screens=len(screens.players) if screens else 0,
@@ -130,18 +131,18 @@ class Studio(View):
             screens.values.clear()
 
     @contextmanager
-    def service_changes(self):
-        """Reconcile already-connected pages after the operator changes providers."""
-        previous = self.optional(Session)
+    def service_changes(self, services):
+        """Reconcile pages only for providers affected by this change."""
+        previous = self.optional(Session) if Session in services else None
         had_room = previous is not None and previous.active is not None
-        library = self.optional(Library)
+        library = self.optional(Library) if Library in services else None
         yield
         if had_room and previous is not self.optional(Session):
             self._reset_scene()
         screens = self.optional(Screens)
         if screens is None:
             return
-        if library is not self.optional(Library):
+        if Library in services and library is not self.optional(Library):
             screens.cast("tracks", self.tracks())
 
     def inject(self, sid, message):

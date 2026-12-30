@@ -15,6 +15,10 @@ class Frame:
     data: bytes | dict | None
 
 
+class RetirementFailed(RuntimeError):
+    pass
+
+
 class Stage:
     """Single renderer per program. Slow viewers can only hold one pending frame."""
 
@@ -30,6 +34,7 @@ class Stage:
         self.renderer = None
         self.driver = ""
         self.error = ""
+        self.retirement_failed = False
         self.last = None
         self.packet = None
         self.used = 0
@@ -37,6 +42,7 @@ class Stage:
         self.skipped = 0
         self.sent = 0
         self.native = None
+        self._native_closing = False
         self.closed = False
         self._renderer_lock = asyncio.Lock()
 
@@ -86,7 +92,14 @@ class Stage:
             if pending:
                 raise RuntimeError("渲染器仍在运行")
             task, self.native = self.native, None
-            if not task.cancelled() and not task.exception() and self.renderer is None:
+            if self._native_closing:
+                if task.cancelled() or task.exception():
+                    self.retirement_failed = True
+                    self.error = "旧渲染器退出失败，已停止切换，请重启工作台。"
+                    raise RetirementFailed(self.error)
+                self.renderer = self.active_driver = None
+                self.driver = ""
+            elif not task.cancelled() and not task.exception() and self.renderer is None:
                 candidate = task.result()
                 if hasattr(candidate, "close"):
                     self.renderer = candidate
@@ -94,9 +107,20 @@ class Stage:
             await self._retire()
 
     async def _retire(self):
-        renderer, self.renderer = self.renderer, None
-        if close := getattr(renderer, "close", None):
-            await self._render_thread(close)
+        if self.retirement_failed:
+            raise RetirementFailed(self.error)
+        close = getattr(self.renderer, "close", None)
+        if close:
+            self._native_closing = True
+            try:
+                await self._render_thread(close)
+            except Exception as exc:
+                self.retirement_failed = True
+                self.error = "旧渲染器退出失败，已停止切换，请重启工作台。"
+                raise RetirementFailed(self.error) from exc
+        self._native_closing = False
+        self.renderer = self.active_driver = None
+        self.driver = ""
 
     @contextmanager
     def subscribe(self):
@@ -122,6 +146,7 @@ class Stage:
             driver="",
             device=None,
             error="数字人服务未启用",
+            retirement_failed=False,
             available=[],
             drivers={},
             configured="",
@@ -137,6 +162,7 @@ class Stage:
             driver=self.driver,
             device=getattr(self.renderer, "device", None),
             error=self.error,
+            retirement_failed=self.retirement_failed,
             available=list(self.drivers.entries),
             drivers={key: value.label for key, value in self.drivers.entries.items()},
             configured=self.settings().driver,
@@ -152,8 +178,6 @@ class Stage:
 
     async def _change(self, look, driver):
         self.revision += 1
-        self.driver = ""
-        self.active_driver = None
         self.last = None
         self.samples.clear()
         self._publish(Frame(self.revision, None, look.scale, None))
@@ -172,11 +196,16 @@ class Stage:
                 max(0, interval - (monotonic() - self.used)) if self.clients else interval
             )
             async with self._renderer_lock:
+                if self.retirement_failed:
+                    continue
                 if not self.clients:
                     if self.selected and monotonic() - self.used > 10:
                         self.selected = None
                         self.failed.clear()
-                        await self._change(self.settings(), None)
+                        try:
+                            await self._change(self.settings(), None)
+                        except RetirementFailed:
+                            logging.getLogger(__name__).warning("renderer_retirement_failed")
                         self.packet = None
                     continue
                 self.used = monotonic()
@@ -211,9 +240,14 @@ class Stage:
                     self.samples.append((monotonic() - start) * 1000)
                     self.sent += 1
                     self._publish(Frame(self.revision, driver.module, look.scale, rendered))
+                except RetirementFailed:
+                    logging.getLogger(__name__).warning("renderer_retirement_failed")
                 except Exception as exc:
                     logging.getLogger(__name__).warning("renderer_failed %s", type(exc).__name__)
                     self.error = "渲染驱动不可用，请检查模型、依赖与素材。"
                     if driver is not None:
                         self.failed.add(driver)
-                    await self._change(look, None)
+                    try:
+                        await self._change(look, None)
+                    except RetirementFailed:
+                        logging.getLogger(__name__).warning("renderer_retirement_failed")

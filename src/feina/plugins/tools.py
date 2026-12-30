@@ -26,13 +26,16 @@ class ToolsPlugin(Plugin):
         store = ctx.require(Store)
 
         async def allow(name, manual):
+            if ctx.retiring:
+                raise ValueError("工具目录正在关闭")
             allowed = await ctx.check(BeforeToolExecution, ToolRequest(name, manual))
             if ctx.retiring:
                 raise ValueError("工具目录正在关闭")
             return allowed
 
         async def completed(name):
-            await ctx.emit(ToolExecuted(name))
+            if not ctx.retiring:
+                await ctx.emit(ToolExecuted(name))
 
         registry = Registry(lambda: store["tools"], allow=allow, completed=completed)
         ctx.dispose(registry.close)

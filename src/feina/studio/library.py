@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import re
@@ -13,6 +14,9 @@ class Library:
         root.mkdir(parents=True, exist_ok=True)
         self.index = root / "index.json"
         self._readers: Counter[str] = Counter()
+        self._idle = asyncio.Event()
+        self._idle.set()
+        self._closed = False
         self._tracks = (
             json.loads(self.index.read_text(encoding="utf8")) if self.index.exists() else {}
         )
@@ -20,17 +24,26 @@ class Library:
             if re.fullmatch(r"[a-f0-9]{32}", item.name) and item.name not in self._tracks:
                 self._discard(item)
 
+    async def close(self):
+        self._closed = True
+        await self._idle.wait()
+
+    def _require_open(self):
+        if self._closed:
+            raise ValueError("曲库正在关闭")
+
     def list(self):
         return [dict(id=key, name=track["name"]) for key, track in self._tracks.items()]
 
     @contextmanager
     def asset(self, key):
         track = self._tracks.get(key)
-        if track is None or not re.fullmatch(r"[a-f0-9]{32}", key):
+        if self._closed or track is None or not re.fullmatch(r"[a-f0-9]{32}", key):
             raise KeyError(key)
         path = self.root / key
         if not path.is_file():
             raise KeyError(key)
+        self._idle.clear()
         self._readers[key] += 1
         try:
             yield path, track["mime"]
@@ -40,6 +53,8 @@ class Library:
                 del self._readers[key]
                 if key not in self._tracks:
                     self._discard(path)
+            if not self._readers:
+                self._idle.set()
 
     def _discard(self, path):
         try:
@@ -57,6 +72,7 @@ class Library:
         self._tracks = tracks
 
     def add(self, name, data, mime):
+        self._require_open()
         key = uuid4().hex
         name = Path(name).stem[:90].strip() or key
         if any(t["name"] == name for t in self._tracks.values()):
@@ -71,6 +87,7 @@ class Library:
         return key
 
     def delete(self, key):
+        self._require_open()
         if key not in self._tracks or not re.fullmatch(r"[a-f0-9]{32}", key):
             return
         tracks = self._tracks.copy()

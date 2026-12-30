@@ -37,6 +37,10 @@ class Context:
         """The whole dependency chain stops admitting work before cleanup may suspend."""
         return self._retiring or self._closed
 
+    def _quiesce(self) -> None:
+        self._retiring = True
+        self._subscriptions.retiring = True
+
     def _check_open(self) -> None:
         if self._closed:
             raise RuntimeError(f"{self._name}: context closed")
@@ -64,7 +68,8 @@ class Context:
         return self._staged
 
     def on[T](self, event_type: type[T], callback: Handler[T, None]) -> Unsubscribe:
-        self._check_open()
+        if self.retiring:
+            raise RuntimeError(f"{self._name}: context retiring")
         events.validate_event(event_type)
         return self._subscriptions.register(event_type, callback, None)
 
@@ -83,7 +88,8 @@ class Context:
     ) -> Unsubscribe: ...
 
     def hook(self, key: Transform | Guard, callback: Callable, *, priority: int = 0) -> Unsubscribe:
-        self._check_open()
+        if self.retiring:
+            raise RuntimeError(f"{self._name}: context retiring")
         if not isinstance(key, Transform | Guard) or type(priority) is not int:
             raise TypeError("hook requires a Transform or Guard and integer priority")
         return self._subscriptions.register(key, callback, priority)
@@ -103,7 +109,7 @@ class Context:
         self._callbacks.append(callback)
 
     def task[T](self, coroutine: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
-        if self._closed:
+        if self.retiring:
             coroutine.close()
             raise RuntimeError(f"{self._name}: context closed")
         task = self._subscriptions.spawn(coroutine, name=self._name)
@@ -119,8 +125,16 @@ class Context:
             )
 
     async def _close(self) -> None:
+        self._quiesce()
         self._closed = True
-        calls = self._subscriptions.withdraw()
+        try:
+            await self._release_resources()
+        finally:
+            # Until cleanup ends hooks remain visible to dispatch as retired registrations.
+            self._subscriptions.withdraw()
+
+    async def _release_resources(self) -> None:
+        calls = self._subscriptions.pending_calls()
         tasks = [task for task in self._tasks if not task.done()]
         # Handler outcomes go to the dispatching caller, not to the resource callbacks.
         for call in calls:

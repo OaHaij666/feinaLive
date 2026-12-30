@@ -1,6 +1,17 @@
 from contextlib import aclosing
 
+from feina.transport import ResponseTooLarge, bounded
+
 MAX_AUDIO = 32 * 1024 * 1024
+
+
+async def packet_lines(response):
+    source = bounded(response, 2 * MAX_AUDIO, line_bytes=2 * 1024 * 1024)
+    try:
+        async for line in source.aiter_lines():
+            yield line
+    except ResponseTooLarge as exc:
+        raise ValueError(str(exc)) from exc
 
 
 async def read_bytes(response, limit=MAX_AUDIO):

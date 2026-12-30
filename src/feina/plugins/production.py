@@ -55,7 +55,9 @@ class LibraryPlugin(Plugin):
     provides = (Library,)
 
     async def setup(self, ctx: Context):
-        ctx.provide(Library, Library(ctx.require(Workspace).data / "songs"))
+        library = Library(ctx.require(Workspace).data / "songs")
+        ctx.dispose(library.close)
+        ctx.provide(Library, library)
 
 
 class LivePlugin(Plugin):

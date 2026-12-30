@@ -10,7 +10,10 @@ class Boundaries(unittest.TestCase):
     def test_dependency_direction(self):
         features = {"live", "tools", "text", "embedding", "voice", "avatar", "playout"}
         allowed = {k: {"config"} for k in features}
+        for consumer in ("text", "voice"):
+            allowed[consumer].add("transport")
         allowed.update(
+            transport=set(),
             kernel=set(),
             contracts={"kernel"},
             config=set(),

@@ -35,6 +35,7 @@ class Session:
         registry: Platforms | ConnectorMap,
         *,
         only: str | None = None,
+        stop_timeout: float = 10,
     ):
         if not isinstance(registry, Platforms):
             # Keep local embedders that supply a connector mapping working.
@@ -51,6 +52,8 @@ class Session:
         self.only = only
         self.send = send
         self.task: asyncio.Task | None = None
+        self._source_platform: str | None = None
+        self._stop_timeout = stop_timeout
         self._lock = asyncio.Lock()
         self.closed = False
         self.active = None
@@ -69,6 +72,12 @@ class Session:
 
     def describe(self):
         return [self.registry.items[key].describe() for key in self.platforms]
+
+    def connection(self):
+        if not self.task:
+            return None
+        phase = "active" if self.active else ("stopped" if self.task.done() else "retiring")
+        return {"platform": self._source_platform, "phase": phase}
 
     def subscribe(self, callback):
         self._observers.add(callback)
@@ -154,7 +163,10 @@ class Session:
 
     async def switch(self, room=None, *, expected=None, prepare=None, only_platform=None):
         async with self._lock:
-            if only_platform and (not self.active or self.active["platform"] != only_platform):
+            if only_platform and only_platform not in (
+                self._source_platform,
+                self.active["platform"] if self.active else None,
+            ):
                 return
             if self.closed and room:
                 raise RuntimeError("直播会话已关闭")
@@ -197,6 +209,8 @@ class Session:
                     self.task = asyncio.create_task(self._listen(platform, room.room, sid))
                 elif platform.mode == "relay":
                     self.task = asyncio.create_task(self._watch_relay(sid, platform))
+                if self.task:
+                    self._source_platform = platform.id
                 self.send("session", self.state())
             return self.active.copy() if self.active else None
 
@@ -205,10 +219,11 @@ class Session:
             return
         if not self.task.done() and not self.task.cancelling():
             self.task.cancel()
-        _, pending = await asyncio.wait([self.task], timeout=10)
+        _, pending = await asyncio.wait([self.task], timeout=self._stop_timeout)
         if pending:
             raise ValueError("上一个直播连接仍在退出，请稍后重试")
         task, self.task = self.task, None
+        self._source_platform = None
         if not task.cancelled() and task.exception():
             logging.getLogger(__name__).warning(
                 "live_connection_cleanup_failed %s", type(task.exception()).__name__

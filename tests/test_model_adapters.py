@@ -33,7 +33,48 @@ def catalog(module, vault=None):
     return Catalog(module.__name__, module.PRESETS, module.PROTOCOLS, vault or DummyVault())
 
 
+class Segments(httpx.AsyncByteStream):
+    def __init__(self, *chunks):
+        self.chunks = chunks
+        self.closed = False
+
+    async def __aiter__(self):
+        for chunk in self.chunks:
+            yield chunk
+
+    async def aclose(self):
+        self.closed = True
+
+
 class GenerationAdapters(unittest.IsolatedAsyncioTestCase):
+    async def test_text_rejects_large_json_and_sse_before_parsing(self):
+        cases = (
+            (False, "application/json", Segments(b"{" + b" " * 120, b" " * 140)),
+            (True, "text/event-stream", Segments(b"data: " + b"a" * 20, b"a" * 40)),
+        )
+        current = route(text, "openai")
+        for stream, mime, body in cases:
+            with self.subTest(stream=stream):
+                transport = httpx.MockTransport(
+                    lambda _, mime=mime, body=body: httpx.Response(
+                        200, headers={"content-type": mime}, stream=body
+                    )
+                )
+                async with httpx.AsyncClient(transport=transport) as client:
+                    service = text.Generation(client, lambda: current, catalog(text))
+                    req = text.Request((text.Message(role="user", text="fixture"),))
+                    with (
+                        patch("feina.text.service.MAX_RESPONSE", 240),
+                        patch("feina.text.service.MAX_LINE", 45),
+                        self.assertRaisesRegex(ValueError, "大小限制"),
+                    ):
+                        if stream:
+                            async with aclosing(service.stream(req)) as output:
+                                await anext(output)
+                        else:
+                            await service.complete(req)
+                self.assertTrue(body.closed)
+
     async def test_deepseek_replays_private_continuation_and_validates_json_mode(self):
         sent = []
 
@@ -219,6 +260,21 @@ class EmbeddingAdapters(unittest.IsolatedAsyncioTestCase):
 
 
 class VoiceAdapters(unittest.IsolatedAsyncioTestCase):
+    async def test_voice_rejects_oversized_stream_frames_before_decoding(self):
+        for provider, prefix in (("doubao", b"data: "), ("eleven", b"")):
+            with self.subTest(provider=provider):
+                body = Segments(prefix + b"a" * (1024 * 1024), b"a" * (1024 * 1024 + 1))
+                transport = httpx.MockTransport(
+                    lambda _, body=body: httpx.Response(200, stream=body)
+                )
+                current = route(voice, provider)
+                async with httpx.AsyncClient(transport=transport) as client:
+                    speech = voice.Speech(client, lambda current=current: current, catalog(voice))
+                    async with aclosing(speech.stream(current, "sample")) as chunks:
+                        with self.assertRaisesRegex(ValueError, "大小限制"):
+                            await anext(chunks)
+                self.assertTrue(body.closed)
+
     async def test_realtime_produces_wav_and_checks_completion(self):
         completion = "completed"
 

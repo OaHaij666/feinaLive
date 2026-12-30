@@ -5,7 +5,7 @@ import logging
 from uuid import uuid4
 
 from feina.contracts.management import Conflict, Protected
-from feina.kernel import Kernel, State
+from feina.kernel import Kernel, State, Status
 
 from .catalog import CATALOG, Feature
 from .selection import PlanFile, Selection, SettingsRepair
@@ -21,6 +21,7 @@ class Management:
         self.revision = uuid4().hex
         self.repairable = None
         self.loaded = {}
+        self.running = set()
 
     async def start(self, environment, gateway, *, recover):
         self.features = {
@@ -80,7 +81,12 @@ class Management:
         choice = self.plan.selection
         items = {}
         for name, entry in self.features.items():
-            status = self.kernel.status(name)
+            try:
+                status = self.kernel.status(name)
+            except KeyError:
+                if name not in self.running:
+                    raise
+                status = Status(name, State.WAITING, (), None)
             providers = [self.owners[key] for key in entry.plugin.requires]
             items[name] = dict(
                 id=name,
@@ -91,7 +97,7 @@ class Management:
                 protected=name not in CATALOG,
                 state=status.state.value,
                 error=status.error,
-                blocked=status.blocked,
+                blocked=status.blocked or name in self.running,
                 dependencies=list(dict.fromkeys(providers)),
                 dependents=[],
                 missing=list(dict.fromkeys(self.owners[key] for key in status.missing)),
@@ -145,18 +151,44 @@ class Management:
             # unless the kernel could not confirm cleanup of the previous activation.
             self._record_failure(name)
 
-    async def _commit(self, names):
+    def _affected(self, names):
+        selected = set(names)
+        while True:
+            affected = selected | {
+                name
+                for name, item in self.features.items()
+                if any(self.owners[key] in selected for key in item.plugin.requires)
+            }
+            if affected == selected:
+                return affected
+            selected = affected
+
+    def _reserve(self, names):
+        affected = self._affected(names)
+        if not affected.isdisjoint(self.running):
+            raise Conflict("相关插件正在变更，请稍后重试")
+        return affected
+
+    def _commit(self, names, affected):
+        self.running.update(affected)
+        self.revision = uuid4().hex
+
+        services = {key for name in affected for key in self.features[name].plugin.provides}
+
         async def reconcile():
             try:
-                with self.service_changes():
+                with self.service_changes(services):
                     for name in names:
                         await self._apply(name)
             finally:
+                self.running.difference_update(affected)
                 self._inspect_settings()
                 self.revision = uuid4().hex
 
+        return asyncio.create_task(reconcile())
+
+    async def _result(self, task):
         # Once the file is committed a disconnected browser must not interrupt the handoff.
-        task = asyncio.create_task(reconcile())
         cancelled = None
         while not task.done():
             try:
@@ -175,6 +207,7 @@ class Management:
                 raise KeyError(name)
             if name not in CATALOG:
                 raise Protected
+            affected = self._reserve([name])
             status = self.kernel.status(name)
             if status.blocked:
                 if status.state is not State.FAILED:
@@ -182,15 +215,20 @@ class Management:
                 raise Conflict("旧实例未确认退出，请检查外部状态并重启工作台")
             choice = self.plan.selection.update(name, enabled, implementation)
             self.plan.save(choice)
-            return await self._commit([name])
+            task = self._commit([name], affected)
+        return await self._result(task)
 
     async def repair(self, target, *, revision):
         async with self.lock:
             self._check(revision)
             if target == "restore" and self.plan.issue:
+                affected = self._reserve(CATALOG)
                 self.plan.save(Selection(), restore=True)
-                return await self._commit(CATALOG)
-            if target == "repair-settings" and self.repairable:
+                task = self._commit(CATALOG, affected)
+            elif target == "repair-settings" and self.repairable:
+                affected = self._reserve(["configuration"])
                 self.repairable.apply()
-                return await self._commit(["configuration"])
-            raise Conflict("当前没有可修复的配置")
+                task = self._commit(["configuration"], affected)
+            else:
+                raise Conflict("当前没有可修复的配置")
+        return await self._result(task)

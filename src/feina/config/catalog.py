@@ -1,6 +1,8 @@
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Protocol
+from uuid import uuid4
 
 from keyring.errors import KeyringError
 
@@ -38,8 +40,8 @@ class Options:
     options: dict[str, Preset]
     implementations: dict
 
-    def bind(self, vault: Credentials):
-        return Catalog(self.kind, self.options, self.implementations, vault)
+    def bind(self, vault: Credentials, account=None):
+        return Catalog(self.kind, self.options, self.implementations, vault, account)
 
     def validate(self, route):
         option = self.options.get(route.provider)
@@ -74,13 +76,14 @@ class Options:
         }
 
 
-def read_key(vault, route, kind, *, required=False):
+def read_key(vault, route, kind, *, required=False, account=None):
     if vault is None:
         if required:
             raise ValueError("系统凭据服务未启用")
         return ""
     try:
-        return vault.read(route.account(kind))
+        key = route.account(kind)
+        return vault.read(account(key) if account else key)
     except KeyringError as exc:
         if required:
             raise ValueError("系统凭据库不可用，请检查系统设置") from exc
@@ -90,13 +93,16 @@ def read_key(vault, route, kind, *, required=False):
 @dataclass
 class Catalog(Options):
     vault: Credentials = field(repr=False)
+    account: Callable[[str], str] | None = None
 
     def resolve(self, route: Route):
         option = self.validate(route)
         if option.protocol == "none":
             raise ValueError("请先选择模型服务")
         key = (
-            read_key(self.vault, route, self.kind, required=option.needs_key) if option.url else ""
+            read_key(self.vault, route, self.kind, required=option.needs_key, account=self.account)
+            if option.url
+            else ""
         )
         if option.needs_key and not key:
             raise ValueError("请先在服务配置中设置密钥")
@@ -109,21 +115,51 @@ class RouteSettings(RuntimeSettings):
     validate_model: Callable[[str], None] | None = None
     list_voices: Callable[[], Awaitable[list[str]]] | None = None
 
-    def prepare(self, record, secret, vault):
+    def save(self, store, record, secret, vault):
         option = self.options.validate(record)
         if self.validate_model:
             self.validate_model(record.model)
         if not option.url:
-            return
+            secret = None
         if secret is not None and (not isinstance(secret, str) or len(secret) > 1800):
             raise ValueError("无效密钥")
         if option.needs_key and not (
             secret
             if secret is not None
-            else read_key(vault, record, self.options.kind, required=True)
+            else read_key(
+                vault, record, self.options.kind, required=True, account=store.credential_account
+            )
         ):
             raise ValueError("该服务需要密钥")
-        if secret is not None:
-            if vault is None:
-                raise ValueError("系统凭据服务未启用")
-            vault.write(record.account(self.options.kind), secret)
+        kind = self.options.kind
+        if secret is None:
+            try:
+                return store.replace(kind, record.model_dump())
+            except OSError as exc:
+                raise ValueError("配置文件保存失败") from exc
+        if vault is None:
+            raise ValueError("系统凭据服务未启用")
+        account = record.account(kind)
+        previous = store.credential_account(account)
+        slot = uuid4().hex
+        staged = f"{account}.{slot}"
+        try:
+            vault.write(staged, secret)
+        except KeyringError as exc:
+            self._discard(vault, staged)
+            raise ValueError("系统凭据库写入失败，配置未保存") from exc
+        try:
+            saved = store.replace(kind, record.model_dump(), credential=(account, slot))
+        except OSError as exc:
+            self._discard(vault, staged)
+            raise ValueError("配置文件保存失败，当前凭据未改变") from exc
+        if previous != account:
+            self._discard(vault, previous)
+        return saved
+
+    @staticmethod
+    def _discard(vault, account):
+        try:
+            vault.write(account, "")
+        except Exception:
+            logging.getLogger(__name__).warning("credential_cleanup_failed")

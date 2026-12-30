@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from copy import deepcopy
 from functools import partial
 
 from pydantic import Field, field_validator
@@ -99,6 +100,7 @@ class Connections:
                             raise ValueError("MCP 工具执行失败")
                         return result.model_dump(mode="json", exclude_none=True)
 
+                    current = {}
                     while True:
                         tools = []
                         cursor = None
@@ -109,7 +111,7 @@ class Connections:
                                     Tool(
                                         t.name,
                                         t.description or t.name,
-                                        t.inputSchema,
+                                        deepcopy(t.inputSchema),
                                         partial(call, session, t.name),
                                         readonly=getattr(
                                             getattr(t, "annotations", None), "readOnlyHint", False
@@ -124,7 +126,19 @@ class Connections:
                         if self.stopping:
                             # Keep the session alive for dispatched calls until _stop cancels us.
                             await asyncio.Future()
-                        self.registry.replace(group, tools)
+                        # Within one session a refresh can reuse unchanged declarations.
+                        refreshed = []
+                        for tool in tools:
+                            previous = current.get(tool.name)
+                            if previous and (
+                                previous.description,
+                                previous.schema,
+                                previous.readonly,
+                            ) == (tool.description, tool.schema, tool.readonly):
+                                tool = previous
+                            refreshed.append(tool)
+                        self.registry.replace(group, refreshed)
+                        current = {tool.name: tool for tool in refreshed}
                         self.status[name] = f"已连接 · {len(tools)} 个工具"
                         await asyncio.sleep(self.refresh)
             except Exception as exc:

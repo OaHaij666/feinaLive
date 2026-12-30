@@ -31,10 +31,14 @@ class Binding:
 
     async def invoke(self, value):
         # The owner may have stopped between task creation and its first timeslice.
-        if not self.active:
+        if not self.admitting:
             raise asyncio.CancelledError
         result = self.callback(value)
         return await result if isawaitable(result) else result
+
+    @property
+    def admitting(self) -> bool:
+        return self.active and not self.owner.retiring
 
     def describe(self) -> HandlerInfo:
         name = getattr(self.callback, "__name__", type(self.callback).__name__)
@@ -67,7 +71,7 @@ class Dispatcher:
         return tuple(self._index.get(key, ()))
 
     def describe(self, key: object) -> tuple[HandlerInfo, ...]:
-        return tuple(item.describe() for item in self.snapshot(key))
+        return tuple(item.describe() for item in self.snapshot(key) if item.admitting)
 
 
 class Subscriptions:
@@ -79,6 +83,7 @@ class Subscriptions:
         self._bindings: list[Binding] = []
         self._calls: set[asyncio.Task] = set()
         self.active = False
+        self.retiring = False
 
     def register(self, key: object, callback: Callable, priority: int | None) -> Unsubscribe:
         if not callable(callback):
@@ -101,6 +106,8 @@ class Subscriptions:
         return remove
 
     def _remove(self, item: Binding) -> None:
+        if self.retiring and item.active:
+            return
         if item in self._bindings:
             self._bindings.remove(item)
             self._bus.detach(item)
@@ -110,15 +117,17 @@ class Subscriptions:
             self._bus.attach(item)
         self.active = True
 
-    def withdraw(self) -> set[asyncio.Task]:
+    def pending_calls(self) -> set[asyncio.Task]:
+        return {task for task in self._calls if not task.done()}
+
+    def withdraw(self) -> None:
         self.active = False
         for item in self._bindings:
             self._bus.detach(item)
         self._bindings.clear()
-        return {task for task in self._calls if not task.done()}
 
     def snapshot(self, key: object) -> tuple[Binding, ...]:
-        if not self.active:
+        if not self.active or self.retiring:
             raise RuntimeError(f"{self.name}: dispatch requires an active context")
         return self._bus.snapshot(key)
 

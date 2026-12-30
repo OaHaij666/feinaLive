@@ -1,6 +1,8 @@
 """Settings persistence. Module schemas are supplied by the composition root."""
 
+import asyncio
 import json
+import re
 from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -49,17 +51,29 @@ class Route(Record):
 
 
 class Store:
+    _credential_section = "_credential_slots"
+
     def __init__(self, path: Path, schemas):
         self.path = path
         path.parent.mkdir(exist_ok=True, parents=True)
         self.schemas = dict(schemas)
         self._closed = False
         self._applications = {}
+        self._applying = {}
         self._revisions = {key: uuid4().hex for key in schemas}
         self._effective = {}
         source = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
         if not isinstance(source, dict):
             raise ValueError("配置文件必须为 JSON 对象")
+        slots = source.pop(self._credential_section, {})
+        if not isinstance(slots, dict) or any(
+            not isinstance(slot, str)
+            or not re.fullmatch(r"[a-f0-9]{32}", slot)
+            or not re.fullmatch(r"[a-f0-9]{64}", account)
+            for account, slot in slots.items()
+        ):
+            raise ValueError("密钥版本索引无效")
+        self._credential_slots = slots
         # Preserve sections from other installations without exposing them to the UI.
         self._inactive = {k: v for k, v in source.items() if k not in schemas}
         self._items = {k: s.model_validate(source.get(k, {})) for k, s in schemas.items()}
@@ -85,16 +99,33 @@ class Store:
         self._applications[key] = binding
         self._effective[key] = self.revision(key)
 
-        def remove():
+        async def remove():
             if self._applications.get(key) is binding:
                 del self._applications[key]
                 self._effective.pop(key, None)
+                if task := self._applying.get(key):
+                    await asyncio.wait((task,))
 
         return remove
 
     def binding(self, key):
         binding = self._applications.get(key)
         return binding if binding and binding[2]() else (None, None, None)
+
+    def applying(self, key):
+        return key in self._applying
+
+    def start_application(self, key, operation):
+        async def finish():
+            try:
+                await operation()
+            finally:
+                self._applying.pop(key, None)
+
+        task = asyncio.create_task(finish())
+        task.add_done_callback(lambda item: None if item.cancelled() else item.exception())
+        self._applying[key] = task
+        return task
 
     def revision(self, key):
         return self._revisions[key]
@@ -106,24 +137,35 @@ class Store:
         if self.binding(key) == binding and self.revision(key) == revision:
             self._effective[key] = revision
 
-    def replace(self, key, data):
+    def credential_account(self, account):
+        slot = self._credential_slots.get(account)
+        return f"{account}.{slot}" if slot else account
+
+    def replace(self, key, data, *, credential=None):
         if self._closed:
             raise RuntimeError("配置实例已关闭")
         if key not in self.schemas:
             raise KeyError(key)
         record = self.schemas[key].model_validate(data)
         items = {**self._items, key: record}
+        slots = self._credential_slots
+        if credential:
+            account, slot = credential
+            slots = {**slots, account: slot}
+        stored = {**self._inactive, **{k: v.model_dump(mode="json") for k, v in items.items()}}
+        if slots:
+            stored[self._credential_section] = slots
         temp = self.path.with_suffix(".tmp")
-        temp.write_text(
-            json.dumps(
-                {**self._inactive, **{k: v.model_dump(mode="json") for k, v in items.items()}},
-                ensure_ascii=False,
-                indent=2,
-            ),
-            encoding="utf8",
-        )
-        temp.replace(self.path)
+        try:
+            temp.write_text(json.dumps(stored, ensure_ascii=False, indent=2), encoding="utf8")
+            temp.replace(self.path)
+        finally:
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
         self._items = items
+        self._credential_slots = slots
         self._revisions[key] = uuid4().hex
         return record
 

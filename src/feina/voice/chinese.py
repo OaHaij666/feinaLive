@@ -3,7 +3,7 @@ import json
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
-from .transport import MAX_AUDIO, download
+from .transport import MAX_AUDIO, download, packet_lines
 
 
 async def doubao_chunks(client, r, key, text):
@@ -21,7 +21,7 @@ async def doubao_chunks(client, r, key, text):
         "POST", r.url + "/api/v3/tts/unidirectional/sse", headers=headers, json=payload
     ) as response:
         response.raise_for_status()
-        async for line in response.aiter_lines():
+        async for line in packet_lines(response):
             if not line.startswith("data:") or not line[5:].strip():
                 continue
             event = json.loads(line[5:])

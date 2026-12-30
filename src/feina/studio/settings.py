@@ -7,8 +7,10 @@ from .services import Service, View
 
 
 class ApplyFailed(RuntimeError):
-    def __init__(self, state):
-        super().__init__("配置已保存，应用失败，请检查服务后重试")
+    def __init__(self, state, *, pending=False):
+        super().__init__(
+            "配置已保存，仍在应用" if pending else "配置已保存，应用失败，请检查服务后重试"
+        )
         self.state = state
 
 
@@ -16,10 +18,10 @@ class Settings(View):
     store = Service(Store)
     vault = Service(Credentials)
 
-    def __init__(self, lookup, policies):
+    def __init__(self, lookup, policies, *, apply_timeout=130):
         super().__init__(lookup)
         self.policies = policies
-        self.lock = asyncio.Lock()
+        self.apply_timeout = apply_timeout
         self.failures = {}
 
     def _status(self, store, key):
@@ -54,7 +56,9 @@ class Settings(View):
             if isinstance(policy, RouteSettings):
                 record = store[key]
                 presets[key] = policy.options.describe()
-                result[key]["has_key"] = bool(record.url and read_key(vault, record, key))
+                result[key]["has_key"] = bool(
+                    record.url and read_key(vault, record, key, account=store.credential_account)
+                )
         return dict(
             current=result,
             voices=voices,
@@ -76,19 +80,16 @@ class Settings(View):
         return []
 
     async def compare_and_update(self, key, expected, value):
-        async with self.lock:
-            if self.store[key].model_dump() != expected:
-                return None
-            return await self._update(key, value)
+        if self.store[key].model_dump() != expected:
+            return None
+        return await self.update(key, value)
 
     async def update(self, key, body):
-        async with self.lock:
-            return await self._update(key, body)
-
-    async def _update(self, key, body):
         store = self.store
         if key not in store.schemas:
             raise ValueError("未知配置项")
+        if store.applying(key):
+            raise ValueError("此配置分区正在应用，请等待后重试")
         policy = self.policies().get(key)
         body = body.copy()
         secret = body.pop("secret", None) if isinstance(policy, RouteSettings) else None
@@ -98,29 +99,32 @@ class Settings(View):
         if validate:
             validate(record)
         if isinstance(policy, RouteSettings):
-            policy.prepare(record, secret, self.optional(Credentials))
-        saved = store.replace(key, record.model_dump())
+            saved = policy.save(store, record, secret, self.optional(Credentials))
+        else:
+            try:
+                saved = store.replace(key, record.model_dump())
+            except OSError as exc:
+                raise ValueError("配置文件保存失败") from exc
         revision = store.revision(key)
-        if ready:
-            if apply:
-                # Finish applying durable state even if the request is cancelled.
-                task = asyncio.create_task(apply(saved))
-                cancelled = None
-                while not task.done():
-                    try:
-                        await asyncio.wait((task,))
-                    except asyncio.CancelledError as exc:
-                        cancelled = exc
-                try:
-                    task.result()
-                except Exception as exc:
-                    self.failures[key] = revision
-                    if cancelled is not None:
-                        raise cancelled from exc
-                    raise ApplyFailed(self._status(store, key)) from exc
-                if cancelled is not None:
-                    store.mark_applied(key, revision, binding)
-                    raise cancelled
-            store.mark_applied(key, revision, binding)
         self.failures.pop(key, None)
+        if apply:
+
+            async def finish():
+                try:
+                    await apply(saved)
+                    store.mark_applied(key, revision, binding)
+                except (Exception, asyncio.CancelledError):
+                    self.failures[key] = revision
+                    raise
+
+            task = store.start_application(key, finish)
+            done, _ = await asyncio.wait((task,), timeout=self.apply_timeout)
+            if not done:
+                raise ApplyFailed(self._status(store, key), pending=True)
+            if task.cancelled():
+                raise ApplyFailed(self._status(store, key))
+            if exc := task.exception():
+                raise ApplyFailed(self._status(store, key)) from exc
+        elif ready:
+            store.mark_applied(key, revision, binding)
         return saved.model_dump()

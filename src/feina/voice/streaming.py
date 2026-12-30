@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from urllib.parse import quote
 
 from .chinese import doubao_chunks
+from .transport import packet_lines
 
 
 @dataclass(frozen=True)
@@ -41,7 +42,7 @@ async def eleven(client, route, key, text):
     async with client.stream("POST", route.url + path, headers=headers, json=body) as response:
         response.raise_for_status()
         end = 0.0
-        async for line in response.aiter_lines():
+        async for line in packet_lines(response):
             if not line.strip():
                 continue
             packet = json.loads(line)

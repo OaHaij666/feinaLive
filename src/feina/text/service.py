@@ -3,6 +3,8 @@ from contextlib import aclosing
 
 from httpx_sse import EventSource, SSEError
 
+from feina.transport import ResponseTooLarge, bounded
+
 from .chat import Chat
 from .contracts import Message, Reply, Request
 from .deepseek import DeepSeek
@@ -14,6 +16,8 @@ PROTOCOLS = {"chat": Chat, "deepseek": DeepSeek, "messages": Messages, "gemini":
 
 
 _DONE = object()
+MAX_RESPONSE = 8 * 1024 * 1024
+MAX_LINE = 512 * 1024
 
 
 class Generation:
@@ -89,18 +93,22 @@ class Generation:
 
 
 async def packets(response, stream):
+    response = bounded(response, MAX_RESPONSE, line_bytes=MAX_LINE if stream else None)
     try:
         if not stream:
             await response.aread()
             yield response.json()
             return
-        async for event in EventSource(response).aiter_sse():
-            if event.event == "error":
-                raise ValueError
-            if event.data.strip() == "[DONE]":
-                yield _DONE
-                return
-            if event.data:
-                yield event.json()
+        async with aclosing(EventSource(response).aiter_sse()) as events:
+            async for event in events:
+                if event.event == "error":
+                    raise ValueError
+                if event.data.strip() == "[DONE]":
+                    yield _DONE
+                    return
+                if event.data:
+                    yield event.json()
+    except ResponseTooLarge as exc:
+        raise ValueError(str(exc)) from exc
     except (SSEError, ValueError) as exc:
         raise ValueError("无法解析模型响应，请确认服务协议") from exc

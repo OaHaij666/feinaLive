@@ -15,7 +15,7 @@ def validate_event(key: type) -> None:
 async def emit(scope: Subscriptions, event: object) -> None:
     key = type(event)
     validate_event(key)
-    items = scope.snapshot(key)
+    items = tuple(item for item in scope.snapshot(key) if item.admitting)
     tasks = [scope.start(item, event) for item in items]
     # Cancelling a single subscription must not cancel the remaining listeners.
     await asyncio.gather(*tasks, return_exceptions=True)

@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Coroutine
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -29,7 +30,7 @@ async def _finish_cleanup(operation: asyncio.Task, timeout: float) -> None:
             if asyncio.get_running_loop().time() >= deadline and not operation.done():
                 raise
     if cancelled is not None:
-        raise cancelled from operation.exception()
+        raise cancelled from (None if operation.cancelled() else operation.exception())
     operation.result()
 
 
@@ -56,12 +57,16 @@ class _Entry:
 
 
 class Kernel:
-    def __init__(self, *, cleanup_timeout: float = 125):
+    def __init__(self, *, startup_timeout: float = 30, cleanup_timeout: float = 125):
+        self._startup_timeout = startup_timeout
         self._cleanup_timeout = cleanup_timeout
-        self._cleanups: dict[asyncio.Task, tuple[set[str], set[str]]] = {}
+        self._operations: dict[asyncio.Task, tuple[set[str], set[str]]] = {}
         self._entries: dict[str, _Entry] = {}
         self._services: dict[type, object] = {}
         self._retiring: set[type] = set()
+        self._cleanup_scope: ContextVar[frozenset[type]] = ContextVar(
+            "cleanup_services", default=frozenset()
+        )
         self._order: tuple[str, ...] = ()
         self._dispatcher = Dispatcher()
         self._lock = asyncio.Lock()
@@ -93,7 +98,7 @@ class Kernel:
     def _editable(self, name: str) -> _Entry:
         self._check_open()
         entry = self._entries[name]
-        if entry.blocked or any(name in affected for affected, _ in self._cleanups.values()):
+        if entry.blocked or any(name in affected for affected, _ in self._operations.values()):
             raise RuntimeError(f"{name}: previous cleanup failed")
         return entry
 
@@ -101,7 +106,7 @@ class Kernel:
         # Cleanup callbacks retain access to their still-running providers. New callers
         # outside the plugin scope cannot enter a chain already being dismantled.
         if key not in self._services or (
-            key in self._retiring and not self._dispatcher.in_plugin.get()
+            key in self._retiring and key not in self._cleanup_scope.get()
         ):
             raise LookupError(f"service unavailable: {key.__name__}")
         return cast(T, self._services[key])
@@ -118,7 +123,7 @@ class Kernel:
     def status(self, name: str) -> Status:
         entry = self._entries[name]
         missing = tuple(k for k in entry.definition.requires if k not in self._services)
-        pending = any(name in protected for _, protected in self._cleanups.values())
+        pending = any(name in protected for _, protected in self._operations.values())
         return Status(name, entry.state, missing, entry.error, entry.blocked or pending)
 
     async def load(self, plugin: type[Plugin], *, enabled: bool = True) -> None:
@@ -133,52 +138,116 @@ class Kernel:
             self._order = dependency_order([*existing, definition])
             state = State.WAITING if enabled else State.DISABLED
             self._entries[definition.id] = _Entry(definition, state=state)
-            await self._activate_ready()
+        await self._activate_ready()
 
     async def enable(self, name: str) -> None:
         async with self._manage():
-            entry = self._editable(name)
-            if entry.state in (State.DISABLED, State.FAILED):
-                entry.state = State.WAITING
-                entry.error = None
-            await self._activate_ready()
+            self._check_open()
+            entry = self._entries[name]
+            joining = None
+            if entry.state is State.STARTING and entry.error is None:
+                joining = next(
+                    task for task, (affected, _) in self._operations.items() if name in affected
+                )
+            else:
+                self._editable(name)
+                if entry.state in (State.DISABLED, State.FAILED):
+                    entry.state = State.WAITING
+                    entry.error = None
+        if joining and not (await asyncio.wait((joining,), timeout=self._startup_timeout))[0]:
+            raise ExceptionGroup("plugin startup is still running", [TimeoutError(name)])
+        if joining:
+            joining.result()
+        await self._activate_ready()
 
     async def _activate_ready(self) -> None:
         errors = []
         for name in self._order:
-            entry = self._entries[name]
-            if (
-                entry.state != State.WAITING
-                or self.status(name).missing
-                or not self._retiring.isdisjoint(entry.definition.requires)
-                or any(name in affected for affected, _ in self._cleanups.values())
-            ):
+            entry = self._entries.get(name)
+            if self._closed or entry is None or entry.state != State.WAITING:
                 continue
             definition = entry.definition
-            imports = {k: self._services[k] for k in definition.requires}
-            ctx = Context(name, imports, definition.provides, self._dispatcher)
-            entry.state = State.STARTING
-            entry.context = ctx
+            if self.status(name).missing or not self._retiring.isdisjoint(definition.requires):
+                continue
+            if any(name in affected for affected, _ in self._operations.values()):
+                continue
+            try:
+                await self._activate(entry)
+            except ExceptionGroup as exc:
+                errors.extend(exc.exceptions)
+        if errors:
+            raise ExceptionGroup("plugin startup failed", errors)
+
+    async def _activate(self, entry: _Entry) -> None:
+        definition = entry.definition
+        name = definition.id
+        imports = {key: self._services[key] for key in definition.requires}
+        ctx = Context(name, imports, definition.provides, self._dispatcher)
+        entry.state = State.STARTING
+        entry.context = ctx
+        aborted: Exception | asyncio.CancelledError | None = None
+
+        startup_error = None
+
+        async def setup():
+            nonlocal startup_error
             try:
                 entry.instance = definition.factory()
                 await entry.instance.setup(ctx)
+            except (Exception, asyncio.CancelledError) as exc:
+                startup_error = exc
+
+        boot = self._spawn(setup())
+
+        async def finish():
+            try:
+                await boot
+                if aborted is not None:
+                    raise aborted
+                if startup_error is not None:
+                    raise startup_error
                 self._services.update(ctx._commit())
                 entry.state = State.ACTIVE
-            except (Exception, asyncio.CancelledError) as exc:
+            except (Exception, asyncio.CancelledError) as failure:
+                exc = aborted if aborted is not None else failure
                 entry.state = State.FAILED
-                entry.error = type(exc).__name__
+                entry.error = (
+                    "StartupTimeout" if isinstance(exc, TimeoutError) else type(exc).__name__
+                )
                 exc.add_note(f"while starting plugin {name}")
                 try:
-                    await self._drain(entry.release(), {name})
+                    await entry.release()
                 except Exception as rollback:
                     if isinstance(exc, asyncio.CancelledError):
                         raise exc from rollback
-                    errors.append(rollback)
+                    raise ExceptionGroup("startup rollback failed", [rollback, exc]) from None
                 if isinstance(exc, asyncio.CancelledError):
-                    raise
-                errors.append(exc)
-        if errors:
-            raise ExceptionGroup("plugin startup failed", errors)
+                    raise exc from None
+                raise ExceptionGroup("plugin startup failed", [exc]) from None
+
+        task = self._track(finish(), {name})
+        try:
+            done, _ = await asyncio.wait((boot,), timeout=self._startup_timeout)
+        except asyncio.CancelledError as exc:
+            if not boot.done():
+                aborted = exc
+                ctx._quiesce()
+                boot.cancel()
+            try:
+                await _finish_cleanup(task, self._cleanup_timeout)
+            except Exception as failure:
+                raise exc from failure
+            raise
+        if not done:
+            aborted = TimeoutError("plugin startup timed out")
+            ctx._quiesce()
+            entry.error = "StartupTimeout"
+            boot.cancel()
+            raise ExceptionGroup("plugin startup timed out", [aborted])
+        try:
+            await _finish_cleanup(task, self._cleanup_timeout)
+        except TimeoutError as exc:
+            raise ExceptionGroup("plugin startup cleanup timed out", [exc]) from exc
 
     async def disable(self, name: str) -> None:
         async with self._manage():
@@ -194,9 +263,9 @@ class Kernel:
 
     async def shutdown(self) -> None:
         async with self._manage():
-            if self._cleanups:
+            if self._operations:
                 _, pending = await asyncio.wait(
-                    tuple(self._cleanups), timeout=self._cleanup_timeout
+                    tuple(self._operations), timeout=self._cleanup_timeout
                 )
                 if pending:
                     raise RuntimeError("plugins are still cleaning up")
@@ -204,7 +273,14 @@ class Kernel:
                 self._closed = True
                 await self._stop_chain(None)
 
-    async def _drain(self, cleanup: Coroutine[Any, Any, None], affected: set[str]) -> None:
+    def _spawn(self, coroutine: Coroutine[Any, Any, None]) -> asyncio.Task:
+        token = self._dispatcher.in_plugin.set(True)
+        try:
+            return asyncio.create_task(coroutine)
+        finally:
+            self._dispatcher.in_plugin.reset(token)
+
+    def _track(self, cleanup: Coroutine[Any, Any, None], affected: set[str]) -> asyncio.Task:
         # Preserve providers used by cleanup, including shared upstream dependencies.
         protected = affected.copy()
         required: set[type] = set()
@@ -218,11 +294,15 @@ class Kernel:
             try:
                 await cleanup
             finally:
-                self._cleanups.pop(asyncio.current_task(), None)
+                self._operations.pop(asyncio.current_task(), None)
 
-        task = asyncio.create_task(finish())
+        task = self._spawn(finish())
         task.add_done_callback(lambda item: None if item.cancelled() else item.exception())
-        self._cleanups[task] = affected, protected
+        self._operations[task] = affected, protected
+        return task
+
+    async def _drain(self, cleanup: Coroutine[Any, Any, None], affected: set[str]) -> None:
+        task = self._track(cleanup, affected)
         try:
             await _finish_cleanup(task, self._cleanup_timeout)
         except TimeoutError as exc:
@@ -243,19 +323,21 @@ class Kernel:
                 withdrawn.update(definition.provides)
 
         names = {entry.definition.id for entry in affected}
-        if any(not names.isdisjoint(protected) for _, protected in self._cleanups.values()):
+        if any(not names.isdisjoint(protected) for _, protected in self._operations.values()):
             raise ExceptionGroup(
                 "plugin cleanup still in progress", [RuntimeError("dependency is retiring")]
             )
         self._retiring.update(withdrawn)
         for entry in affected:
             if entry.context is not None:
-                entry.context._retiring = True
+                entry.context._quiesce()
 
         async def finish():
+            token = self._cleanup_scope.set(frozenset(withdrawn))
             try:
                 await self._release_chain(root, affected)
             finally:
+                self._cleanup_scope.reset(token)
                 self._retiring.difference_update(withdrawn)
 
         await self._drain(finish(), names)

@@ -198,6 +198,27 @@ class StudioPlugins(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("private", response.text)
         self.assertEqual(audit, [ToolExecuted("system.time")])
 
+    async def test_library_reactivation_waits_for_original_asset_reader(self):
+        from feina.studio.library import Library
+
+        original = self.kernel.require(Library)
+        key = original.add("fixture.wav", b"fixture", "audio/wav")
+        async with asyncio.timeout(4):
+            with original.asset(key) as (path, _):
+                retiring = asyncio.create_task(self.kernel.disable("library"))
+                while not original._closed:
+                    await asyncio.sleep(0)
+                self.assertFalse(retiring.done())
+                with self.assertRaises(LookupError):
+                    self.kernel.require(Library)
+                self.assertEqual(path.read_bytes(), b"fixture")
+            await retiring
+            await self.kernel.enable("library")
+        current = self.kernel.require(Library)
+        self.assertIsNot(current, original)
+        current.delete(key)
+        self.assertFalse(path.exists())
+
     async def test_mcp_apply_failure_reports_saved_and_effective_revisions(self):
         original = (await self.client.get("/api/settings")).json()["application"]["mcp"]
         self.assertEqual(original["state"], "applied")

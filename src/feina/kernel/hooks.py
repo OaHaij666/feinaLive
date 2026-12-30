@@ -36,19 +36,19 @@ class HookUnavailable(RuntimeError):
 
 
 async def _invoke(scope: Subscriptions, item: Binding, value):
-    if not scope.active or not item.active:
+    if not scope.active or scope.retiring or not item.admitting:
         raise HookUnavailable("hook registration expired")
     task = scope.start(item, value)
     # The caller's cancellation must win even if the callback suppresses CancelledError.
     # A cancelled child alone is different: it can indicate a retiring plugin.
     await asyncio.gather(task, return_exceptions=True)
-    if not scope.active or not item.active:
+    if not scope.active or scope.retiring or not item.admitting:
         raise HookUnavailable("hook result expired")
     return task.result()
 
 
 def _check_snapshot(items: tuple[Binding, ...]) -> None:
-    if any(not item.active for item in items):
+    if any(not item.admitting for item in items):
         raise HookUnavailable("a previous hook registration expired")
 
 
@@ -57,6 +57,7 @@ async def apply[T](scope: Subscriptions, key: Transform[T], value: T) -> T:
         raise TypeError("apply requires a Transform")
     key.validate(value)
     items = scope.snapshot(key)
+    _check_snapshot(items)
     for item in items:
         value = await _invoke(scope, item, value)
         key.validate(value)
@@ -69,6 +70,7 @@ async def check[T](scope: Subscriptions, key: Guard[T], value: T) -> bool:
         raise TypeError("check requires a Guard")
     key.validate(value)
     items = scope.snapshot(key)
+    _check_snapshot(items)
     for item in items:
         allowed = await _invoke(scope, item, value)
         if type(allowed) is not bool:

@@ -333,6 +333,33 @@ class Management(unittest.IsolatedAsyncioTestCase):
                         json.loads(self.plan.read_text())["implementations"], {"live": "rehearsal"}
                     )
 
+    async def test_management_can_change_unrelated_plugin_during_startup(self):
+        from feina.plugins.models import VoicePlugin
+
+        started, finish = asyncio.Event(), asyncio.Event()
+        original = VoicePlugin.setup
+
+        async def slow(plugin, ctx):
+            started.set()
+            await finish.wait()
+            await original(plugin, ctx)
+
+        async with self.open(), asyncio.timeout(5):
+            await self.change("voice", False)
+            with patch.object(VoicePlugin, "setup", slow):
+                changing = asyncio.create_task(self.change("voice", True))
+                try:
+                    await started.wait()
+                    snapshot = await self.snapshot()
+                    self.assertEqual(by_id(snapshot)["voice"]["state"], "starting")
+                    result = await self.change("library", False, revision=snapshot["revision"])
+                    self.assertEqual(result.status_code, 200, result.text)
+                    self.assertEqual(by_id(result.json())["library"]["state"], "disabled")
+                    self.assertFalse(changing.done())
+                finally:
+                    finish.set()
+                    await changing
+
     async def test_connected_overlay_receives_restored_layout_and_library(self):
         async with self.open() as app:
             studio = app.studio

@@ -215,6 +215,57 @@ class KernelIntegration(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(RuntimeError):
                 await group.replace({})
 
+    async def test_unchanged_refresh_keeps_authorized_tool_but_changed_schema_does_not(self):
+        authorized, proceed = asyncio.Event(), asyncio.Event()
+        schema = {}
+        inventory = asyncio.Queue()
+        dispatched = []
+
+        async def authorize(*args):
+            authorized.set()
+            await proceed.wait()
+            return True
+
+        class Remote:
+            async def list_tools(self, cursor):
+                declaration = SimpleNamespace(name="echo", description="echo", inputSchema=schema)
+                inventory.put_nowait(schema)
+                return SimpleNamespace(tools=[declaration], nextCursor=None)
+
+            async def call_tool(self, tool, arguments):
+                dispatched.append(tool)
+                return SimpleNamespace(isError=False, model_dump=lambda **kw: {"ok": True})
+
+        @asynccontextmanager
+        async def connect(url):
+            yield Remote()
+
+        registry = Registry(allow=authorize)
+        connections = Connections(registry, connect, refresh=0.02)
+        async with asyncio.timeout(4):
+            await connections.replace({"fixture": "http://127.0.0.1/mcp"})
+            try:
+                await inventory.get()
+                for changed in (False, True):
+                    authorized.clear()
+                    proceed.clear()
+                    call = asyncio.create_task(registry.invoke("mcp.fixture.echo", {}))
+                    await authorized.wait()
+                    if changed:
+                        schema = {"type": "object", "additionalProperties": False}
+                    while await inventory.get() is not schema:
+                        pass
+                    proceed.set()
+                    if changed:
+                        with self.assertRaisesRegex(ValueError, "工具不可用"):
+                            await call
+                    else:
+                        self.assertEqual(await call, {"ok": True})
+                self.assertEqual(dispatched, ["echo"])
+            finally:
+                proceed.set()
+                await connections.close()
+
     async def test_stop_unpublishes_then_waits_for_in_flight_mcp(self):
         started, finish = asyncio.Event(), asyncio.Event()
         sent = []

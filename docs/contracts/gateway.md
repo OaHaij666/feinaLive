@@ -8,9 +8,9 @@
 
 | 路由 | 语义 |
 | --- | --- |
-| `GET /api/state` | 端口、场次、播放、队列、形象、MCP、工具、执行记录和曲库 |
+| `GET /api/state` | 端口、场次、播放、队列、形象、MCP、工具、执行记录和曲库。`live_connection` 单独描述连接退场 |
 | `GET /api/settings` | 公开配置、音色、预设及 `application` 生效状态，凭据只返回是否存在 |
-| `PUT /api/settings/{key}` | 保存一个配置分区。运行期应用失败时返回 503，并在 `application` 中返回 `saved_revision`、已确认的 `applied_revision` 和 `last_applied_revision`。无法确认当前生效版本时 `applied_revision` 为 `null` |
+| `PUT /api/settings/{key}` | 保存一个配置分区。运行期应用失败或超过等待期限时返回 503，并在 `application` 中返回 `saved_revision`、已确认的 `applied_revision` 和 `last_applied_revision`。无法确认当前生效版本时 `applied_revision` 为 `null` |
 | `PATCH /api/settings/{key}` | 对 `layout`、`scenes`、`tools` 提交完整的 `expected` 和 `value`，冲突返回 409 及 `current` |
 | `POST /api/room` | 用 `platform` 与 `room` 创建场次，取得 `id` |
 | `DELETE /api/room/{sid}` | 仅关闭匹配的场次 |

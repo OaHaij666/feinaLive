@@ -85,7 +85,7 @@ class Speech(voice.Speech):
 
 async def provider(ctx, options, factory):
     store = ctx.require(Store)
-    catalog = options.bind(ctx.require(Credentials))
+    catalog = options.bind(ctx.require(Credentials), store.credential_account)
     # System certificate/proxy discovery can otherwise freeze playback on reactivation.
     pending = asyncio.create_task(asyncio.to_thread(httpx.AsyncClient, timeout=60))
     try:

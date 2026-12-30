@@ -70,6 +70,7 @@ def install(app, studio):
             picture=body.picture,
             output_schema=body.output_schema,
             results=tuple(body.results),
+            manual_results=True,
         )
 
     @app.post("/api/generate")

@@ -6,6 +6,9 @@ from .turn import Turn
 class Gemini(Turn):
     def encode(self, route, key, stream):
         req = self.request
+        model = route.model.removeprefix("models/")
+        if req.output_schema and req.tools and model.startswith(("gemini-2.0-", "gemini-2.5-")):
+            raise ValueError("此 Gemini 模型不能同时使用工具与结构化输出")
         body = {
             "contents": [
                 {"role": "model" if m.role == "assistant" else "user", "parts": [{"text": m.text}]}
@@ -39,7 +42,7 @@ class Gemini(Turn):
             body["tools"] = [{"functionDeclarations": self.declarations("parametersJsonSchema")}]
         method = "streamGenerateContent?alt=sse" if stream else "generateContent"
         return (
-            f"{route.url}/models/{quote(route.model, safe='')}:{method}",
+            f"{route.url}/models/{quote(model, safe='')}:{method}",
             {"x-goog-api-key": key},
             body,
         )

@@ -153,9 +153,13 @@ class Playback:
         if part:
             changed = changed or part != self.caption
             self.caption = part
-        elif duration > 0 and len(self.clip.text) > 36:
+        elif len(self.clip.text) > 36 and (
+            self.duration > 0 or isinstance(self.clip.audio, Buffer)
+        ):
             chunks = (len(self.clip.text) + 35) // 36
-            index = min(chunks - 1, int(position / duration * chunks))
+            # Open-ended MP3 has no browser duration until EOF. Estimate from elapsed playback.
+            index = int(position / self.duration * chunks) if self.duration else int(position / 5.5)
+            index = min(chunks - 1, index)
             part = self.clip.text[index * 36 : (index + 1) * 36]
             changed = changed or self.caption != part
             self.caption = part

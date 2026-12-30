@@ -100,6 +100,18 @@
 - `picture` 包含 `mime` 和 Base64 `data`，支持 PNG、JPEG、WebP，上限 4 MiB 和 1600 万像素。`output_schema` 为内联对象结构。
 - 反馈同一次提议时重发原问题和原工具列表。为每个 `calls` 对象保留 `id`、`name`、`arguments` 和可选 `signature`，补入 `result` 字符串后放进 `results`。这是调用方提供的数据，不能据此确认工具已执行。
 
+## 文本向量
+
+`GET /api/settings` 在 `current.embedding` 和 `presets.embedding` 提供公开配置。用 `PUT /api/settings/embedding` 保存 `provider`、`url`、`model`、可选 `dimensions` 和可选 `secret`。省略 `secret` 可保留同服务商、同地址下的已存密钥。
+
+`POST /api/embeddings` 接受 `{"texts":["第一段","第二段"]}`。一次接受 1 至 64 条非空文本，每条最多 16000 字符，总计最多 100000 字符。远端模型仍可能有更低的输入限制。请求通过已保存的向量路由执行，响应格式如下。
+
+```json
+{"space":"<route>:<model>:2","dimensions":2,"vectors":[[0.1,0.2],[0.3,0.4]]}
+```
+
+向量顺序与输入一致。响应成功时每条向量的维度一致，数值均有限。调用方可用 `space` 按服务商、地址、模型与维度隔离索引。如果兼容网关在同一模型 ID 下替换权重，需要另行区分索引或重建。服务会拒绝整批返回的数据不完整或校验失败的请求。
+
 ## 页面连接与组件
 
 三个端口均使用 `/stream`。工作台与叠加层以 `type` 和 `body` 传递 `init`、`session`、`event`、`layout`、`tracks`、`playback`、`line` 和 `mirror`。`line` 携带字幕 `text`，空字符串清屏。多智能体字幕另带 `id` 和 `epoch`。主叠加层展示完最后一段后用 `caption` 回传这两个字段，过期或非主窗口回执无效。实际播放字幕优先。等待队列 `queue` 限管理端查看，文字截取前 64 字。

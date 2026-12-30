@@ -3,6 +3,7 @@
 import base64
 import json
 import math
+from contextlib import aclosing
 from dataclasses import dataclass
 from urllib.parse import quote
 
@@ -15,26 +16,30 @@ class Chunk:
     marks: tuple[tuple[float, str], ...] = ()
 
 
-async def stream(client, r, key, text):
-    if r.provider == "doubao":
-        async for data in doubao_chunks(client, r, key, text):
+async def doubao(client, route, key, text):
+    async with aclosing(doubao_chunks(client, route, key, text)) as source:
+        async for data in source:
             yield Chunk(data)
-        return
-    if r.provider == "eleven":
-        path = "/text-to-speech/" + quote(r.voice, safe="") + "/stream/with-timestamps"
-        headers = {"xi-api-key": key}
-        body = {"model_id": r.model, "text": text}
-    else:
-        path = "/audio/speech"
-        headers = {"Authorization": "Bearer " + key} if key else {}
-        body = {"model": r.model, "voice": r.voice, "input": text, "response_format": "mp3"}
-    async with client.stream("POST", r.url + path, headers=headers, json=body) as response:
+
+
+async def openai(client, route, key, text):
+    headers = {"Authorization": "Bearer " + key} if key else {}
+    body = {"model": route.model, "voice": route.voice, "input": text, "response_format": "mp3"}
+    async with client.stream(
+        "POST", route.url + "/audio/speech", headers=headers, json=body
+    ) as response:
         response.raise_for_status()
-        if r.provider != "eleven":
-            async for data in response.aiter_bytes():
-                if data:
-                    yield Chunk(data)
-            return
+        async for data in response.aiter_bytes():
+            if data:
+                yield Chunk(data)
+
+
+async def eleven(client, route, key, text):
+    path = "/text-to-speech/" + quote(route.voice, safe="") + "/stream/with-timestamps"
+    headers = {"xi-api-key": key}
+    body = {"model_id": route.model, "text": text}
+    async with client.stream("POST", route.url + path, headers=headers, json=body) as response:
+        response.raise_for_status()
         end = 0.0
         async for line in response.aiter_lines():
             if not line.strip():

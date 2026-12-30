@@ -5,10 +5,15 @@ from httpx_sse import EventSource, SSEError
 
 from .chat import Chat
 from .contracts import Message, Reply, Request
+from .deepseek import DeepSeek
 from .gemini import Gemini
 from .messages import Messages
+from .providers import generation_model
 
-PROTOCOLS = {"chat": Chat, "messages": Messages, "gemini": Gemini}
+PROTOCOLS = {"chat": Chat, "deepseek": DeepSeek, "messages": Messages, "gemini": Gemini}
+
+
+_DONE = object()
 
 
 class Generation:
@@ -37,6 +42,7 @@ class Generation:
             raise ValueError("请先选择文本模型")
         if request.model_id:
             route = route.model_copy(update={"model": request.model_id})
+        generation_model(route.model)
         required = {
             "stream": stream,
             "tools": request.tools or request.feedback_batches,
@@ -47,6 +53,10 @@ class Generation:
             if required[feature]:
                 raise ValueError(f"当前模型已禁用该能力（{feature}）")
         adapter, key = self.catalog.resolve(route)
+        if adapter is not DeepSeek and any(
+            batch.continuation for batch in request.feedback_batches
+        ):
+            raise ValueError("模型路由已变化，请重新开始这一轮")
         turn = adapter(request)
         url, headers, body = turn.encode(route, key, stream)
         if stream:
@@ -56,7 +66,11 @@ class Generation:
             is_stream = (
                 stream and "text/event-stream" in res.headers.get("content-type", "").lower()
             )
+            terminated = False
             async for item in packets(res, is_stream):
+                if item is _DONE:
+                    terminated = True
+                    break
                 if not isinstance(item, dict) or "error" in item:
                     raise ValueError("模型服务返回错误")
                 try:
@@ -69,6 +83,8 @@ class Generation:
                     turn.parts.append(chunk)
                     if stream:
                         yield chunk
+        if is_stream:
+            turn.end_stream(route, terminated)
         yield turn.finish(is_stream)
 
 
@@ -82,7 +98,8 @@ async def packets(response, stream):
             if event.event == "error":
                 raise ValueError
             if event.data.strip() == "[DONE]":
-                break
+                yield _DONE
+                return
             if event.data:
                 yield event.json()
     except (SSEError, ValueError) as exc:

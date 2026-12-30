@@ -1,4 +1,5 @@
-from typing import Literal
+from dataclasses import asdict
+from typing import Annotated, Literal
 
 from fastapi import HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -24,6 +25,12 @@ class ConditionalUpdate(Record):
 class Speech(Record):
     text: str = Field(min_length=1, max_length=800)
     mood: Mood = "neutral"
+
+
+class EmbeddingInput(Record):
+    texts: list[Annotated[str, Field(min_length=1, max_length=16000)]] = Field(
+        min_length=1, max_length=64
+    )
 
 
 class Command(Record):
@@ -105,6 +112,10 @@ def controls(app, s):
     @app.get("/api/state")
     async def state():
         return s.state()
+
+    @app.post("/api/embeddings")
+    async def embeddings(body: EmbeddingInput):
+        return asdict(await s.embedding.embed(tuple(body.texts)))
 
     @app.get("/api/settings")
     async def settings():
@@ -214,6 +225,7 @@ def controls(app, s):
 
     @app.post("/api/queue", status_code=202)
     async def enqueue(body: Speech):
+        s.speech.validate_text(body.text)
         return {"id": s.broadcast.enqueue(body.text, body.mood)}
 
     @app.delete("/api/queue/{identifier}")

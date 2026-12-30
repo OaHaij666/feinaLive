@@ -20,6 +20,7 @@ def batch(exchange):
         ),
         exchange.answer.text,
         "\n".join(exchange.after),
+        exchange.answer.continuation,
     )
 
 
@@ -52,7 +53,9 @@ class TextModel:
         )
         reply = await self.generator.complete(request)
         return Answer(
-            reply.text, tuple(Call(c.id, c.name, c.arguments, c.signature) for c in reply.calls)
+            reply.text,
+            tuple(Call(c.id, c.name, c.arguments, c.signature) for c in reply.calls),
+            reply.continuation,
         )
 
 

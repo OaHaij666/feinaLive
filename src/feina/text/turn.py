@@ -61,6 +61,9 @@ class Turn:
         elif arguments is not None:
             call.arguments = arguments
 
+    def end_stream(self, route, terminated):
+        pass
+
     def finish(self, streaming: bool) -> Reply:
         if streaming and not self.reason:
             raise ValueError("模型输出流提前结束，请重新生成")

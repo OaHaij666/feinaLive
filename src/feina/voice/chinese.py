@@ -1,11 +1,9 @@
 import base64
 import json
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
-
-async def doubao(client, r, key, text):
-    return b"".join([chunk async for chunk in doubao_chunks(client, r, key, text)])
+from .transport import MAX_AUDIO, download
 
 
 async def doubao_chunks(client, r, key, text):
@@ -35,25 +33,35 @@ async def doubao_chunks(client, r, key, text):
             if event.get("data"):
                 chunk = base64.b64decode(event["data"], validate=True)
                 size += len(chunk)
-                if size <= 32 * 1024 * 1024:
+                if size <= MAX_AUDIO:
                     yield chunk
-            if size > 32 * 1024 * 1024:
+            if size > MAX_AUDIO:
                 raise ValueError("返回音频过大")
     raise ValueError("豆包语音流不完整")
 
 
 async def qwen(client, r, key, text):
-    response = await client.post(
+    raw = await download(
+        client,
+        "POST",
         r.url + "/services/aigc/multimodal-generation/generation",
         headers={"Authorization": "Bearer " + key},
+        limit=65536,
         json={"model": r.model, "input": {"text": text, "voice": r.voice, "language_type": "Auto"}},
     )
-    url = response.raise_for_status().json()["output"]["audio"]["url"]
-    parsed = urlsplit(url)
-    if (
-        parsed.scheme != "https"
-        or not (parsed.hostname or "").endswith(".aliyuncs.com")
-        or parsed.username is not None
-    ):
-        raise ValueError("服务未返回受支持的音频地址")
-    return (await client.get(url)).raise_for_status().content
+    try:
+        url = json.loads(raw)["output"]["audio"]["url"]
+        parsed = urlsplit(url)
+        host = parsed.hostname or ""
+        if (
+            parsed.scheme not in ("http", "https")
+            or not host.endswith(".aliyuncs.com")
+            or parsed.username is not None
+            or parsed.fragment
+            or parsed.port not in (None, 443)
+        ):
+            raise ValueError
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise ValueError("服务未返回受支持的阿里云音频地址") from exc
+    # The OSS signature covers URL parameters. Use the same signed path over TLS.
+    return await download(client, "GET", urlunsplit(parsed._replace(scheme="https")))

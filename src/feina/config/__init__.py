@@ -13,12 +13,18 @@ class Record(BaseModel):
 
 
 def endpoint(value):
-    parsed = urlsplit(value)
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("服务地址或端口无效") from exc
     if (
-        not parsed.hostname
+        port == 0
+        or any(c.isspace() or ord(c) < 32 or c == "\\" for c in value)
+        or not parsed.hostname
         or parsed.username is not None
-        or parsed.query
-        or parsed.fragment
+        or "?" in value
+        or "#" in value
         or parsed.scheme not in ("http", "https")
         or (parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"))
     ):

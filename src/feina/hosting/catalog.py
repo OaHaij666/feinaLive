@@ -10,7 +10,7 @@ from feina.plugins.avatar import PerformancePlugin, PortraitOutputPlugin, Puppet
 from feina.plugins.base import Configuration, CredentialsPlugin, schemas_for
 from feina.plugins.cognition import ActionPlugin, AttentionPlugin, PerceptionPlugin, ReflexPlugin
 from feina.plugins.memory import MemoryPlugin
-from feina.plugins.models import TextPlugin, VoicePlugin
+from feina.plugins.models import EmbeddingPlugin, TextPlugin, VoicePlugin
 from feina.plugins.production import (
     AvatarPlugin,
     BilibiliPlatform,
@@ -185,6 +185,7 @@ FEATURES = (
         ComponentPlugin, "组件工具", "工具", "接收主直播页上报的工具。恢复时重新登记仍在线的组件。"
     ),
     Feature(MCPPlugin, "MCP 连接", "工具", "连接已配置的 MCP 服务并发现工具。恢复时会重新连接。"),
+    Feature(EmbeddingPlugin, "向量模型", "模型与播出", "为扩展提供独立的文本向量生成服务。"),
     Feature(TextPlugin, "语言模型", "模型与播出", "生成回复与工具提议。停用后仍可手动输入台词。"),
     Feature(
         VoicePlugin,

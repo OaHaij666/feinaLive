@@ -29,6 +29,18 @@ class Model(BaseHTTPRequestHandler):
 
     def do_POST(self):
         prompt = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/v1/embeddings":
+            assert prompt["input"] == ["星图", "起飞"]
+            assert prompt["dimensions"] == 2
+            data = json.dumps(
+                {"data": [{"index": 1, "embedding": [0, 1]}, {"index": 0, "embedding": [1, 0]}]}
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if self.path == "/v1/audio/speech":
             # MPEG-2 Layer III, 24 kHz mono, 64 kbit/s silence, zero spectral coefficients.
             frame = bytes.fromhex("fff384c4000000034800000000").ljust(192, b"\0")

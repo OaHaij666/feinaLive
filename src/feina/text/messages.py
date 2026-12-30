@@ -1,3 +1,4 @@
+from .features import closed_schema
 from .turn import Turn
 
 
@@ -42,6 +43,7 @@ class Messages(Turn):
             if batch.after:
                 history[-1]["content"].append(dict(type="text", text=batch.after))
         if req.output_schema:
+            closed_schema(req.output_schema)
             body["output_config"] = {"format": dict(type="json_schema", schema=req.output_schema)}
         if stream:
             body["stream"] = True

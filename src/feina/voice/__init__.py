@@ -1,7 +1,8 @@
 import asyncio
 import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import replace
+from contextlib import aclosing
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Protocol
 
@@ -10,10 +11,10 @@ from pydantic import Field, model_validator
 from feina.config import Route
 from feina.config.catalog import Preset
 
-from . import chinese, local, protocols, streaming
+from . import chinese, local, protocols, realtime, streaming
+from .audio import describe
 from .audio import media_type as media_type
-
-STREAMING = {"openai", "compatible", "eleven", "doubao"}
+from .transport import MAX_AUDIO, collect
 
 type Audio = tuple[bytes, str] | AsyncIterator[streaming.Chunk]
 
@@ -23,6 +24,8 @@ class Synthesizer(Protocol):
 
     async def synthesize(self, text: str) -> tuple[bytes, str]: ...
 
+    def validate_text(self, text: str) -> None: ...
+
 
 class VoiceRoute(Route):
     streaming: bool = False
@@ -31,7 +34,7 @@ class VoiceRoute(Route):
 
     @model_validator(mode="after")
     def check_options(self):
-        if self.streaming and self.provider not in STREAMING:
+        if self.streaming and not streaming_adapter(self):
             raise ValueError("所选语音服务没有流式适配器")
         if any(not v or len(v) > 128 for v in self.favorites):
             raise ValueError("音色名称无效")
@@ -45,7 +48,12 @@ PRESETS = {
         "Windows 系统音色", "sapi", needs_key=False, capabilities=("本地合成", "音色选择")
     ),
     "tone": Preset("校准音 · 非语音", "tone", needs_key=False),
-    "openai": Preset("OpenAI", "openai", "https://api.openai.com/v1", "gpt-4o-mini-tts", "coral"),
+    "openai": Preset(
+        "OpenAI Speech（旧接口）", "openai", "https://api.openai.com/v1", "gpt-4o-mini-tts", "coral"
+    ),
+    "openai-realtime": Preset(
+        "OpenAI Realtime", "realtime", "https://api.openai.com/v1", "gpt-realtime-2.1-mini", "coral"
+    ),
     "compatible": Preset(
         "OpenAI 兼容", "openai", "http://127.0.0.1:8000/v1", "tts-1", "alloy", False
     ),
@@ -77,28 +85,60 @@ PRESETS = {
     ),
 }
 
-for _name, _option in tuple(PRESETS.items()):
-    if _name in STREAMING:
-        PRESETS[_name] = replace(_option, features=("stream",))
-
 
 async def windows(client, r, key, text):
-    return await asyncio.to_thread(local.sapi, text, r.voice)
+    worker = asyncio.create_task(asyncio.to_thread(local.sapi, text, r.voice))
+    cancelled = False
+    while not worker.done():
+        try:
+            await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            cancelled = True
+        except Exception:
+            break
+    if cancelled:
+        if not worker.cancelled():
+            worker.exception()
+        raise asyncio.CancelledError
+    return worker.result()
 
 
 async def tone(client, r, key, text):
-    return await asyncio.to_thread(local.tone)
+    return local.tone()
+
+
+@dataclass(frozen=True)
+class Adapter:
+    buffered: Callable
+    stream: Callable | None = None
+    max_chars: int | None = None
+
+
+async def doubao(client, route, key, text):
+    return await collect(streaming.doubao(client, route, key, text))
 
 
 PROTOCOLS = {
-    "sapi": windows,
-    "tone": tone,
-    "openai": protocols.openai,
-    "azure": protocols.azure,
-    "minimax": protocols.minimax,
-    "doubao": chinese.doubao,
-    "qwen": chinese.qwen,
-    "eleven": protocols.eleven,
+    "sapi": Adapter(windows),
+    "tone": Adapter(tone),
+    "openai": Adapter(protocols.openai, streaming.openai),
+    "realtime": Adapter(realtime.synthesize),
+    "azure": Adapter(protocols.azure),
+    "minimax": Adapter(protocols.minimax),
+    "doubao": Adapter(doubao, streaming.doubao),
+    "qwen": Adapter(chinese.qwen, max_chars=600),
+    "eleven": Adapter(protocols.eleven, streaming.eleven),
+}
+
+
+def streaming_adapter(route):
+    option = PRESETS.get(route.provider)
+    return PROTOCOLS[option.protocol].stream if option else None
+
+
+PRESETS = {
+    name: replace(item, features=("stream",) if PROTOCOLS[item.protocol].stream else ())
+    for name, item in PRESETS.items()
 }
 
 
@@ -115,30 +155,44 @@ class Speech:
         return partial(self._bound, route)
 
     async def _bound(self, route, text):
+        self.validate(route, text)
         if route.streaming:
             return self.stream(route, text)
         return await self._synthesize(route, text)
 
+    def validate_text(self, text):
+        self.validate(self.route(), text)
+
+    def validate(self, route, text):
+        option = PRESETS.get(route.provider)
+        limit = PROTOCOLS[option.protocol].max_chars if option else None
+        if limit and len(text) > limit:
+            raise ValueError(f"当前语音服务每次最多接受 {limit} 字符")
+
     async def stream(self, route, text):
-        if route.provider not in STREAMING:
+        self.validate(route, text)
+        adapter, key = self.catalog.resolve(route)
+        if adapter.stream is None:
             raise ValueError("当前服务不支持流式语音")
-        _, key = self.catalog.resolve(route)
         size = marks = 0
-        async with self.limit:
-            async for chunk in streaming.stream(self.client, route, key, text):
+        async with self.limit, aclosing(adapter.stream(self.client, route, key, text)) as source:
+            async for chunk in source:
                 size += len(chunk.data)
                 marks += len(chunk.marks)
-                if size > 32 * 1024 * 1024 or marks > 16000:
+                if size > MAX_AUDIO or marks > 16000:
                     raise ValueError("语音流过大")
                 yield chunk
+            if not size:
+                raise ValueError("语音流未返回音频")
 
     async def synthesize(self, text):
         return await self._synthesize(self.route(), text)
 
-    async def _synthesize(self, r, text):
-        fn, key = self.catalog.resolve(r)
+    async def _synthesize(self, route, text):
+        self.validate(route, text)
+        adapter, key = self.catalog.resolve(route)
         async with self.limit:
-            data = await fn(self.client, r, key, text)
-        if len(data) > 32 * 1024 * 1024:
+            data = await adapter.buffered(self.client, route, key, text)
+        if len(data) > MAX_AUDIO:
             raise ValueError("语音过大")
-        return data, media_type(data)
+        return data, describe(data).mime

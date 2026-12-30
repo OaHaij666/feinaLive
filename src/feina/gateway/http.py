@@ -183,6 +183,16 @@ def controls(app, s):
     async def publish(sid: str, body: Message):
         return {"accepted": s.inject(sid, body)}
 
+    @app.post("/api/room/{sid}/heartbeat")
+    async def heartbeat(sid: str):
+        s.relay(sid, True)
+        return {"connected": True}
+
+    @app.delete("/api/room/{sid}/heartbeat")
+    async def close_relay(sid: str):
+        s.relay(sid, False)
+        return {"connected": False}
+
     @app.post("/api/preview")
     async def preview(body: Speech):
         data, mime = await s.speech.synthesize(body.text)

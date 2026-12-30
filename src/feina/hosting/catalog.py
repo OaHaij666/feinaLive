@@ -12,13 +12,16 @@ from feina.plugins.memory import MemoryPlugin
 from feina.plugins.models import TextPlugin, VoicePlugin
 from feina.plugins.production import (
     AvatarPlugin,
+    BilibiliPlatform,
     BroadcastPlugin,
+    DouyinPlatform,
     LibraryPlugin,
     LipSync,
     LivePlugin,
     PlayoutPlugin,
     RehearsalLive,
     ScreensPlugin,
+    SimulatedPlatform,
 )
 from feina.plugins.scene import (
     ExpressionPlugin,
@@ -191,6 +194,9 @@ FEATURES = (
         "模拟房间、哔哩哔哩和抖音中继",
         (("rehearsal", "仅本地模拟房间", RehearsalLive),),
     ),
+    Feature(SimulatedPlatform, "模拟直播间", "直播互动", "本地排练及人工注入事件。"),
+    Feature(BilibiliPlatform, "哔哩哔哩直播", "直播互动", "主动连接哔哩哔哩弹幕服务。"),
+    Feature(DouyinPlatform, "抖音直播中继", "直播互动", "接收本机授权中继的事件与心跳。"),
     Feature(AvatarPlugin, "数字人渲染", "数字人", "向独立画面输出表情和姿态。停用后语音仍可播放。"),
     Feature(AvatarTools, "表演工具", "数字人", "向工具目录提供临时动作、表情和复位操作。"),
     Feature(

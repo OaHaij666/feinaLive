@@ -73,6 +73,7 @@ class Studio(View):
             ports=self.ports,
             session=room.active if room else None,
             platforms=list(room.platforms) if room else [],
+            live_platforms=room.describe() if room else [],
             screens=len(screens.players) if screens else 0,
             playback=self.playback(),
             queue=self.queue(),
@@ -101,20 +102,23 @@ class Studio(View):
 
     async def switch(self, room=None, expected=None):
         session = self.room
-        previous = session.active
-        active = await session.switch(room, expected=expected)
-        if previous and (director := self.optional(Director)):
-            await director.stop()
-        if session is not self.optional(Session):
-            raise ValueError("场次已失效")
-        self._reset_scene()
-        return active
+        return await session.switch(room, expected=expected, prepare=self._prepare_room)
+
+    async def _prepare_room(self, retiring):
+        try:
+            if retiring and (director := self.optional(Director)):
+                await director.stop()
+        except Exception as exc:
+            raise ValueError("直播活动清理失败，已断开场次，请重试") from exc
+        finally:
+            self._reset_scene()
 
     def _reset_scene(self):
         self.release()
         if perf := self.optional(Performance):
             perf.play(None)
         if screens := self.optional(Screens):
+            screens.cast("line", {"text": ""})
             screens.values.clear()
 
     @contextmanager
@@ -138,10 +142,10 @@ class Studio(View):
             screens.cast("tracks", self.tracks())
 
     def inject(self, sid, message):
-        active = self.room.active
-        if not active or active["id"] != sid or active["platform"] not in ("simulated", "douyin"):
-            raise ValueError("当前场次不接受注入")
-        return self.room.accept(sid, message)
+        return self.room.inject(sid, message)
+
+    def relay(self, sid, connected):
+        self.room.relay(sid, connected)
 
     async def generate(self, text):
         request = prepare(self.settings.store["profile"], text, (), (), None)

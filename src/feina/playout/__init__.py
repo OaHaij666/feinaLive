@@ -119,7 +119,7 @@ class Playback:
     def control(self, action, volume):
         if action == "volume":
             self.volume = volume
-            self.notify()
+            self.publish("playback", {**self.state(), "volume_only": True})
             return
         if action == "stop":
             return self.stop()

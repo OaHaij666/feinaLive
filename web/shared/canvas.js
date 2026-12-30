@@ -4,6 +4,7 @@ export function canvas(root, edit, select) {
   const nodes = new Map()
   let state = { history: [], counts: {} },
     layout,
+    portraitURL,
     mirrors = Object.create(null)
   const set = (k, value) => {
     const node = nodes.get(k)?.querySelector('.value')
@@ -24,7 +25,9 @@ export function canvas(root, edit, select) {
     if (title && w.label) title.textContent = w.label
     node.style.opacity = w.opacity ?? 1
     root.append(node)
-    subscriptions.push(subscribe(w.kind, node, (value) => set(key, value)))
+    subscriptions.push(
+      subscribe(w.kind, node, (value) => set(key, value), w, portraitURL),
+    )
     function position() {
       node.style.left = w.x * 100 + '%'
       node.style.top = w.y * 100 + '%'
@@ -123,6 +126,9 @@ export function canvas(root, edit, select) {
   return {
     render,
     update,
+    portrait(url) {
+      portraitURL = url
+    },
     mirror({ kind, value }) {
       if (nodes.has(kind) && typeof value === 'string') {
         mirrors[kind] = value

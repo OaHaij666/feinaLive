@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>FeinaLive · 游戏画面采集</title>
+    <link rel="icon" href="/shared/wing.svg" />
+    <link rel="stylesheet" href="/base.css" />
+    <style>
+      main {
+        max-width: 60rem;
+        margin: 2rem auto;
+        padding: 1rem;
+      }
+      video {
+        display: block;
+        width: 100%;
+        max-height: 64vh;
+        background: #10284b;
+        border-radius: 12px;
+      }
+      .controls {
+        display: flex;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>游戏画面采集</h1>
+      <p>
+        选择游戏窗口，并在直播画布的「游戏画面」组件中选择「本机窗口采集」。播出期间请保留此窗口。
+      </p>
+      <div class="controls">
+        <button id="captureStart" type="button" class="main">选择窗口</button>
+        <button id="captureStop" type="button" disabled>停止采集</button>
+      </div>
+      <p id="captureStatus" role="status">等待选择</p>
+      <video id="capturePreview" muted playsinline></video>
+    </main>
+    <script type="module" src="/capture.js"></script>
+  </body>
+</html>

@@ -6,6 +6,7 @@ from feina.kernel import Plugin
 from feina.plugins.activities import ActivityPlugin
 from feina.plugins.agent import DefaultLoopPlugin, HarnessPlugin
 from feina.plugins.agent_text import TextModelPlugin
+from feina.plugins.avatar import PerformancePlugin, PortraitOutputPlugin, PuppetDriver, THADriver
 from feina.plugins.base import Configuration, CredentialsPlugin, schemas_for
 from feina.plugins.cognition import ActionPlugin, AttentionPlugin, PerceptionPlugin, ReflexPlugin
 from feina.plugins.memory import MemoryPlugin
@@ -45,6 +46,7 @@ from feina.plugins.streamer import (
     WorldNotesPlugin,
 )
 from feina.plugins.tools import AvatarTools, ComponentPlugin, MCPPlugin, SystemTools, ToolsPlugin
+from feina.plugins.video import GameVideoPlugin
 from feina.studio.runtime import Studio
 
 
@@ -169,6 +171,10 @@ FEATURES = (
         LibraryPlugin, "本地曲库", "直播互动", "向直播组件提供本地曲目。停用后仍保留素材文件。"
     ),
     Feature(
+        GameVideoPlugin, "游戏画面源", "直播互动", "将本机采集的实时画面提供给工作台和直播页。"
+    ),
+    Feature(PerformancePlugin, "数字人表演输入", "数字人", "汇合表情、动作与语音口型。"),
+    Feature(
         ToolsPlugin,
         "工具目录",
         "工具",
@@ -198,6 +204,14 @@ FEATURES = (
     Feature(BilibiliPlatform, "哔哩哔哩直播", "直播互动", "主动连接哔哩哔哩弹幕服务。"),
     Feature(DouyinPlatform, "抖音直播中继", "直播互动", "接收本机授权中继的事件与心跳。"),
     Feature(AvatarPlugin, "数字人渲染", "数字人", "向独立画面输出表情和姿态。停用后语音仍可播放。"),
+    Feature(PuppetDriver, "轻量立绘驱动", "数字人", "在浏览器中把表演姿态绘制为立绘。"),
+    Feature(THADriver, "THA3 渲染驱动", "数字人", "使用本地模型计算画面。"),
+    Feature(
+        PortraitOutputPlugin,
+        "数字人画面输出",
+        "数字人",
+        "提供独立数字人网页及直播场景中的挂载画面。",
+    ),
     Feature(AvatarTools, "表演工具", "数字人", "向工具目录提供临时动作、表情和复位操作。"),
     Feature(
         PlayoutPlugin,

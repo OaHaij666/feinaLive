@@ -14,6 +14,9 @@
         overflow: hidden;
         background: transparent;
       }
+      #portrait {
+        display: contents;
+      }
       canvas {
         width: min(100vw, 100vh);
         height: auto;
@@ -22,7 +25,7 @@
     </style>
   </head>
   <body>
-    <canvas width="512" height="512" aria-label="飞娜透明画面"></canvas>
+    <div id="portrait"></div>
     <script type="module" src="/index.js"></script>
   </body>
 </html>

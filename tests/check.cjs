@@ -748,6 +748,116 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
     )
     console.log('scenes, independent timer instances and tool permissions OK')
     await a.click('[data-page=studio]')
+    const testPortrait = await browser.newPage()
+    await testPortrait.addInitScript(() => {
+      const decode = window.createImageBitmap
+      window.createImageBitmap = async (...args) => {
+        await new Promise((resolve) => setTimeout(resolve, 46))
+        return decode(...args)
+      }
+      const draw = CanvasRenderingContext2D.prototype.drawImage
+      window.pngDraws = 0
+      CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+        if (image instanceof ImageBitmap) window.pngDraws++
+        return draw.call(this, image, ...args)
+      }
+    })
+    let portraitSocket
+    await testPortrait.routeWebSocket('**/stream', (socket) => {
+      portraitSocket = socket
+      socket.send(JSON.stringify({ type: 'mount', module: 'png.js' }))
+    })
+    await testPortrait.route('**/avatar/fixture.js', (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: `export function mount(canvas) {
+        return { frame(packet) { canvas.dataset.driver = packet.data.driver } }
+      }`,
+      }),
+    )
+    await testPortrait.goto(url(2))
+    await testPortrait.locator('canvas').waitFor()
+    const png = await testPortrait.evaluate(() => {
+      const c = document.createElement('canvas')
+      c.width = c.height = 1
+      return c.toDataURL().split(',')[1]
+    })
+    const frame = Buffer.concat([
+      Buffer.from([100]),
+      Buffer.from(png, 'base64'),
+    ])
+    for (let index = 0; index < 15; index++) {
+      portraitSocket.send(frame)
+      await new Promise((resolve) => setTimeout(resolve, 12))
+      if (index === 10)
+        assert(await testPortrait.evaluate(() => window.pngDraws > 0))
+    }
+    portraitSocket.send(JSON.stringify({ type: 'mount', module: 'fixture.js' }))
+    portraitSocket.send(
+      JSON.stringify({ type: 'frame', scale: 1, data: { driver: 'fixture' } }),
+    )
+    await testPortrait.locator('canvas[data-driver=fixture]').waitFor()
+    await testPortrait.waitForTimeout(70)
+    assert.equal(
+      await testPortrait.locator('canvas[data-driver=tha]').count(),
+      0,
+    )
+    await testPortrait.close()
+
+    await a.locator('.widget.frame').first().focus()
+    await a.selectOption('#gameSource', 'desktop')
+    await a.click('[data-add=avatar]')
+    await a.click('#save')
+    await l.locator('.avatarPicture').waitFor()
+    await l
+      .frameLocator('.avatarPicture')
+      .locator('canvas[data-driver=puppet]')
+      .waitFor()
+    await l.locator('.gameStatus').getByText('等待游戏画面').waitFor()
+    const capture = await browser.newPage()
+    await capture.addInitScript(() => {
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const target = document.createElement('canvas')
+        target.width = 480
+        target.height = 270
+        const c = target.getContext('2d')
+        c.fillStyle = '#02b950'
+        c.fillRect(0, 0, 480, 270)
+        const stream = target.captureStream(20)
+        const timer = setInterval(() => c.fillRect(0, 0, 480, 270), 50)
+        window.addEventListener('pagehide', () => clearInterval(timer), {
+          once: true,
+        })
+        return stream
+      }
+    })
+    await capture.goto(url(0) + 'capture.html')
+    await capture.click('#captureStart')
+    for (const viewer of [a, l]) {
+      await viewer.locator('.frame .gamePicture:visible').waitFor()
+      await viewer.waitForFunction(
+        () => document.querySelector('.gamePicture').naturalWidth === 480,
+      )
+    }
+    assert.deepEqual(
+      await a
+        .locator('.frame')
+        .first()
+        .evaluate((el) => [el.style.left, el.style.top, el.style.transform]),
+      await l
+        .locator('.frame')
+        .first()
+        .evaluate((el) => [el.style.left, el.style.top, el.style.transform]),
+    )
+    await capture.click('#captureStop')
+    await l.locator('.gameStatus').getByText('游戏画面已断开').waitFor()
+    await capture.click('#captureStart')
+    await l.locator('.frame .gamePicture:visible').waitFor()
+    await capture.close()
+    await l.locator('.gameStatus').getByText('游戏画面已断开').waitFor()
+    console.log(
+      'portrait driver switch, slow decoding, and game capture composition OK',
+    )
     await a.setViewportSize({ width: 375, height: 812 })
     await a.screenshot({ path: 'var/mobile.png', fullPage: true })
     for (const section of ['tools', 'sound', 'settings', 'plugins', 'studio']) {

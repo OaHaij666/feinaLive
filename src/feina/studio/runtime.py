@@ -23,6 +23,7 @@ from .schema import Layout, Profile
 from .screens import Screens
 from .services import Service, View
 from .settings import Settings
+from .video import GameVideo
 
 
 class Studio(View):
@@ -69,7 +70,9 @@ class Studio(View):
         mcp = self.optional(Connections)
         tools = self.optional(Registry)
         director = self.optional(Director)
+        video = self.optional(GameVideo)
         return dict(
+            game_sources=video.describe() if video else {},
             ports=self.ports,
             session=room.active if room else None,
             platforms=list(room.platforms) if room else [],
@@ -92,6 +95,7 @@ class Studio(View):
         store = self.optional(Store)
         return dict(
             owner=owner,
+            portrait_port=self.ports["portrait"],
             values=self.screens.values.copy(),
             layout=store["layout"].model_dump() if store else Layout().model_dump(),
             session=room.state() if room else dict(room=None, history=[], counts={}),

@@ -3,8 +3,8 @@
 import asyncio
 
 from feina.avatar import Appearance, Performance
+from feina.avatar.drivers import Drivers
 from feina.avatar.stage import Stage
-from feina.avatar.tha import THA
 from feina.config import Store
 from feina.kernel import Context, Plugin
 from feina.live import Session
@@ -90,8 +90,8 @@ class DouyinPlatform(LivePlatformPlugin):
 
 class AvatarPlugin(Plugin):
     id = "avatar"
-    requires = (Workspace, Store)
-    provides = (Stage, Performance)
+    requires = (Workspace, Store, Performance)
+    provides = (Stage, Drivers)
     sections = {"avatar": Appearance}
 
     async def setup(self, ctx: Context):
@@ -102,16 +102,12 @@ class AvatarPlugin(Plugin):
             (models / name).is_file() for name in ("decomposer.onnx", "merge.onnx")
         ):
             store.replace("avatar", {"driver": "puppet"})
-        perf = Performance()
-        stage = Stage(
-            lambda: store["avatar"],
-            perf,
-            {"tha": lambda: THA(models, workspace.root / "web/portrait/feina.png")},
-        )
+        drivers = Drivers()
+        stage = Stage(lambda: store["avatar"], ctx.require(Performance), drivers)
         ctx.dispose(stage.close)
         ctx.task(stage.run())
         ctx.provide(Stage, stage)
-        ctx.provide(Performance, perf)
+        ctx.provide(Drivers, drivers)
 
 
 class PlayoutPlugin(Plugin):
@@ -135,7 +131,7 @@ class PlayoutPlugin(Plugin):
 
 class LipSync(Plugin):
     id = "lip-sync"
-    requires = (Playback, Performance)
+    requires = (Playback, Performance, Stage)
 
     async def setup(self, ctx: Context):
         audio = ctx.require(Playback)

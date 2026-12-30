@@ -14,6 +14,7 @@ class Widget(Record):
     instance: int = Field(default=1, ge=1, le=64)
     opacity: float = Field(default=1, ge=0.15, le=1)
     label: str = Field(default="", max_length=20)
+    source: str = Field(default="", pattern=r"^([a-z][a-z0-9_-]{0,31})?$")
 
     kind: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
     x: float = Field(ge=0, le=1)

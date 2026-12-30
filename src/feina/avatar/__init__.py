@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from time import monotonic
 from typing import Literal, Protocol
 
@@ -36,7 +36,7 @@ class Pose:
 
 
 class Renderer(Protocol):
-    def render(self, pose: Pose) -> bytes: ...
+    def render(self, pose: Pose) -> bytes | dict: ...
 
 
 class Performance:
@@ -72,3 +72,8 @@ class Performance:
                 )
             self.cue = None
         return Pose(self.level, blink, self.mood or appearance.rest, "none", 1, 0)
+
+
+class Puppet:
+    def render(self, pose: Pose) -> dict:
+        return {"pose": asdict(pose)}

@@ -186,7 +186,8 @@ function feed(data) {
     : '连接模拟房间，试着发送一条弹幕'
 }
 $('platform').onchange = () => {
-  $('room').value = livePlatforms.find((p) => p.id === $('platform').value)?.default_room || ''
+  $('room').value =
+    livePlatforms.find((p) => p.id === $('platform').value)?.default_room || ''
   $('room').placeholder = '房间号'
 }
 $('join').onsubmit = action(async () =>
@@ -310,9 +311,16 @@ async function refresh() {
   if (JSON.stringify(s.live_platforms) !== JSON.stringify(livePlatforms)) {
     const selected = $('platform').value
     livePlatforms = s.live_platforms
-    fill($('platform'), Object.fromEntries(livePlatforms.map((p) => [p.id, p.label])))
-    if (livePlatforms.some((p) => p.id === selected)) $('platform').value = selected
-    else if (s.session && livePlatforms.some((p) => p.id === s.session.platform)) {
+    fill(
+      $('platform'),
+      Object.fromEntries(livePlatforms.map((p) => [p.id, p.label])),
+    )
+    if (livePlatforms.some((p) => p.id === selected))
+      $('platform').value = selected
+    else if (
+      s.session &&
+      livePlatforms.some((p) => p.id === s.session.platform)
+    ) {
       $('platform').value = s.session.platform
       $('room').value = s.session.room
     } else $('platform').onchange()

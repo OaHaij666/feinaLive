@@ -82,11 +82,14 @@ def install(app, studio, role):
         @app.websocket("/game/{source}")
         async def video(ws: WebSocket, source: str):
             provider = studio.optional(GameVideo)
-            feed = provider.streams.get(source) if provider else None
             await ws.accept()
-            if feed is None:
+            try:
+                subscription = provider.subscribe(source) if provider else None
+            except KeyError:
+                subscription = None
+            if subscription is None:
                 return await ws.close(1013)
-            with feed.subscribe() as viewer:
+            with subscription as viewer:
                 await duplex(ws, viewer, lambda _: None)
 
     if role == "control":
@@ -94,35 +97,41 @@ def install(app, studio, role):
         @app.websocket("/capture/{source}")
         async def capture(ws: WebSocket, source: str):
             provider = studio.optional(GameVideo)
-            feed = provider.streams.get(source) if provider else None
             await ws.accept()
-            if feed is None:
+            try:
+                publisher = provider.publish(source, browser=True) if provider else None
+            except KeyError:
+                publisher = None
+            if publisher is None:
                 return await ws.close(1013)
 
-            async def receive():
-                with feed.publish() as send:
-                    while True:
-                        async with asyncio.timeout(5):
-                            data = await ws.receive_bytes()
-                        send(data)
+            async def receive(send):
+                while True:
+                    async with asyncio.timeout(5):
+                        data = await ws.receive_bytes()
+                    send(data)
 
-            tasks = [
-                asyncio.create_task(receive()),
-                asyncio.create_task(ws.app.state.closing.wait()),
-            ]
             try:
-                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-                for task in done:
-                    task.result()
-                await ws.close(1012)
+                with publisher as (send, stopped):
+                    tasks = [
+                        asyncio.create_task(receive(send)),
+                        asyncio.create_task(stopped.wait()),
+                        asyncio.create_task(ws.app.state.closing.wait()),
+                    ]
+                    try:
+                        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                        if not stopped.is_set():
+                            for task in done:
+                                task.result()
+                        await ws.close(1012)
+                    finally:
+                        for task in tasks:
+                            task.cancel()
+                        await asyncio.gather(*tasks, return_exceptions=True)
             except WebSocketDisconnect:
                 pass
             except (TimeoutError, ValueError, KeyError):
                 await ws.close(1008)
-            finally:
-                for task in tasks:
-                    task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
 
     @app.websocket("/stream")
     async def stream(ws: WebSocket):
@@ -151,7 +160,7 @@ def install(app, studio, role):
                     return
                 kind = packet["type"]
                 body = packet["body"]
-                if kind == "result" and screens.on_result:
+                if kind == "result":
                     return screens.on_result(body["id"], body.get("result"), body.get("error"))
                 if screens is not studio.optional(Screens):
                     return

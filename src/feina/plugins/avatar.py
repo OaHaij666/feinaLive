@@ -1,5 +1,5 @@
 from feina.avatar import Performance, Puppet
-from feina.avatar.drivers import Driver, Drivers
+from feina.avatar.drivers import Driver
 from feina.avatar.output import PortraitOutput
 from feina.avatar.stage import Stage
 from feina.avatar.tha import THA
@@ -18,11 +18,11 @@ class PerformancePlugin(Plugin):
 
 class PuppetDriver(Plugin):
     id = "avatar-puppet"
-    requires = (Drivers,)
+    requires = (Stage,)
 
     async def setup(self, ctx: Context):
         ctx.dispose(
-            ctx.require(Drivers).register(
+            ctx.require(Stage).register_driver(
                 Driver("puppet", "轻量立绘", "puppet.js", Puppet, fallback=True),
             )
         )
@@ -30,12 +30,12 @@ class PuppetDriver(Plugin):
 
 class THADriver(Plugin):
     id = "avatar-tha"
-    requires = (Drivers, Workspace)
+    requires = (Stage, Workspace)
 
     async def setup(self, ctx: Context):
         workspace = ctx.require(Workspace)
         ctx.dispose(
-            ctx.require(Drivers).register(
+            ctx.require(Stage).register_driver(
                 Driver(
                     "tha",
                     "THA3 · 本地推理",

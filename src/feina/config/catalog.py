@@ -1,9 +1,15 @@
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
 from keyring.errors import KeyringError
 
 from . import Route
+
+
+@dataclass(frozen=True)
+class RuntimeSettings:
+    """The installed section can be saved while its activation is offline."""
 
 
 @dataclass(frozen=True)
@@ -95,3 +101,29 @@ class Catalog(Options):
         if option.needs_key and not key:
             raise ValueError("请先在服务配置中设置密钥")
         return self.implementations[option.protocol], key
+
+
+@dataclass(frozen=True)
+class RouteSettings(RuntimeSettings):
+    options: Options
+    validate_model: Callable[[str], None] | None = None
+    list_voices: Callable[[], Awaitable[list[str]]] | None = None
+
+    def prepare(self, record, secret, vault):
+        option = self.options.validate(record)
+        if self.validate_model:
+            self.validate_model(record.model)
+        if not option.url:
+            return
+        if secret is not None and (not isinstance(secret, str) or len(secret) > 1800):
+            raise ValueError("无效密钥")
+        if option.needs_key and not (
+            secret
+            if secret is not None
+            else read_key(vault, record, self.options.kind, required=True)
+        ):
+            raise ValueError("该服务需要密钥")
+        if secret is not None:
+            if vault is None:
+                raise ValueError("系统凭据服务未启用")
+            vault.write(record.account(self.options.kind), secret)

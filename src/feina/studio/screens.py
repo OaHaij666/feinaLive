@@ -23,10 +23,25 @@ class Screens:
         self.values = {}
         self.closed = False
         self.declarations = ()
-        self.on_result = None
+        self._tool_binding = None
         self.on_caption = None
         self.epoch = 0
-        self.on_detach = None
+
+    def bind_tools(self, result, detach):
+        if self._tool_binding is not None:
+            raise RuntimeError("直播页已有组件工具绑定")
+        binding = (result, detach)
+        self._tool_binding = binding
+
+        def remove():
+            if self._tool_binding is binding:
+                self._tool_binding = None
+
+        return remove
+
+    def on_result(self, token, result, error):
+        if self._tool_binding:
+            self._tool_binding[0](token, result, error)
 
     def close(self):
         self.closed = True
@@ -94,8 +109,8 @@ class Screens:
                     self.epoch += 1
                     self.values.clear()
                     self.declarations = ()
-                    if self.on_detach:
-                        self.on_detach()
+                    if self._tool_binding:
+                        self._tool_binding[1]()
                     on_release()
                     if self.owner and not self.closed:
                         self.owner.send("init", init(True))

@@ -30,8 +30,12 @@
     <main>
       <h1>游戏画面采集</h1>
       <p>
-        选择游戏窗口，并在直播画布的「游戏画面」组件中选择「本机窗口采集」。播出期间请保留此窗口。
+        选择画面来源和游戏窗口，并在直播画布中使用同一个来源。播出期间请保留此窗口。
       </p>
+      <label
+        >画面来源
+        <select id="captureSource"></select
+      ></label>
       <div class="controls">
         <button id="captureStart" type="button" class="main">选择窗口</button>
         <button id="captureStop" type="button" disabled>停止采集</button>

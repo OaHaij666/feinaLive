@@ -1,4 +1,5 @@
 import asyncio
+import re
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -9,21 +10,58 @@ MAX_FRAME = 512 * 1024
 class VideoSource:
     id: str
     label: str
+    browser_capture: bool = False
 
 
 class GameVideo:
     """One publisher and a bounded latest-frame slot per viewer of each source."""
 
     def __init__(self):
-        self.sources = {"desktop": VideoSource("desktop", "本机窗口采集")}
-        self.streams = {key: Feed() for key in self.sources}
+        self._sources = {}
+        self._closed = False
+
+    def register(self, source: VideoSource):
+        if (
+            self._closed
+            or source.id in self._sources
+            or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", source.id)
+        ):
+            raise ValueError("画面源 ID 无效或已注册")
+        feed = Feed()
+        entry = (source, feed)
+        self._sources[source.id] = entry
+
+        def remove():
+            if self._sources.get(source.id) is entry:
+                del self._sources[source.id]
+                feed.close()
+
+        return remove
 
     def describe(self):
-        return {item.id: item.label for item in self.sources.values()}
+        return {key: source.label for key, (source, _) in self._sources.items()}
+
+    def capture_sources(self):
+        return {
+            key: source.label
+            for key, (source, _) in self._sources.items()
+            if source.browser_capture
+        }
+
+    def subscribe(self, source):
+        return self._sources[source][1].subscribe()
+
+    def publish(self, source, *, browser=False):
+        info, feed = self._sources[source]
+        if browser and not info.browser_capture:
+            raise KeyError(source)
+        return feed.publish()
 
     def close(self):
-        for feed in self.streams.values():
+        self._closed = True
+        for _, feed in self._sources.values():
             feed.close()
+        self._sources.clear()
 
 
 class Feed:
@@ -32,6 +70,7 @@ class Feed:
         self.last = {"status": "waiting"}
         self.viewers = set()
         self.closed = False
+        self.stopped = asyncio.Event()
 
     def _send(self, value):
         self.last = value
@@ -68,7 +107,7 @@ class Feed:
             self._send(data)
 
         try:
-            yield send
+            yield send, self.stopped
         finally:
             if self.writer is token:
                 self.writer = None
@@ -77,4 +116,5 @@ class Feed:
     def close(self):
         self.closed = True
         self.writer = None
+        self.stopped.set()
         self._send(None)

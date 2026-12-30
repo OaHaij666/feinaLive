@@ -1,7 +1,4 @@
-import { instanceKey } from '/shared/widgets.js'
-import { music } from './music.js'
-import { dice, countdown } from './extras.js'
-const factories = { music, timer: countdown, dice }
+import { instanceKey, widget } from '/shared/widgets.js'
 export function components(send, paint) {
   const handlers = new Map(),
     active = new Map()
@@ -31,7 +28,7 @@ export function components(send, paint) {
       })
     }
     for (const [key, plugin] of active)
-      plugin.register((name, ...args) =>
+      plugin.register?.((name, ...args) =>
         add(key + name.slice(name.indexOf('.')), ...args),
       )
     send('tools', list)
@@ -49,21 +46,26 @@ export function components(send, paint) {
     sync(layout, primary = owner) {
       const acquired = primary && !owner
       owner = primary
-      if (!owner) return
+      if (!owner) return release()
       const kinds = new Map(layout.items.map((w) => [instanceKey(w), w.kind]))
       for (const [kind, plugin] of active)
         if (!kinds.has(kind)) {
           plugin.stop?.()
           active.delete(kind)
         }
-      for (const [key, kind] of kinds)
-        if (!active.has(key) && Object.hasOwn(factories, kind)) {
-          if (kind === 'music' && key !== kind) continue
-          const plugin = factories[kind]((_, value) => show(key, value))
-          active.set(key, plugin)
-          plugin.tracks?.(tracks)
-          plugin.focus?.(duck)
-        }
+      for (const [key, kind] of kinds) {
+        const definition = widget(kind)
+        if (
+          active.has(key) ||
+          !definition?.create ||
+          (definition.singleton && key !== kind)
+        )
+          continue
+        const plugin = definition.create((_, value) => show(key, value))
+        active.set(key, plugin)
+        plugin.tracks?.(tracks)
+        plugin.focus?.(duck)
+      }
       if (acquired) for (const plugin of active.values()) plugin.reset?.()
       register()
     },

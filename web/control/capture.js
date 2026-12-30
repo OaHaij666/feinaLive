@@ -5,8 +5,10 @@ const video = $('capturePreview'),
   ctx = canvas.getContext('2d', { alpha: false }),
   start = $('captureStart'),
   stop = $('captureStop'),
-  status = $('captureStatus')
-let feed,
+  status = $('captureStatus'),
+  sources = $('captureSource')
+let source,
+  feed,
   socket,
   timer,
   generation = 0
@@ -20,14 +22,15 @@ function finish(message) {
   feed?.getTracks().forEach((track) => track.stop())
   feed = null
   video.srcObject = null
-  start.disabled = false
+  start.disabled = !sources.value
+  sources.disabled = false
   stop.disabled = true
   status.textContent = message
 }
 
 function open(version) {
   const connection = (socket = new WebSocket(
-    `ws://${location.host}/capture/desktop`,
+    `ws://${location.host}/capture/${encodeURIComponent(source)}`,
   ))
   connection.onclose = ({ code }) => {
     if (socket !== connection || version !== generation) return
@@ -85,12 +88,33 @@ function frame(version, connection) {
   )
 }
 
+async function discover() {
+  start.disabled = true
+  try {
+    const response = await fetch('/api/state')
+    if (!response.ok) throw Error('无法读取画面来源')
+    const { capture_sources: available = {} } = await response.json()
+    sources.replaceChildren(
+      ...Object.entries(available).map(([id, label]) => new Option(label, id)),
+    )
+    const requested = new URLSearchParams(location.search).get('source')
+    if (Object.hasOwn(available, requested)) sources.value = requested
+    if (!sources.value) throw Error('没有可用的浏览器采集来源')
+    start.disabled = false
+  } catch (error) {
+    status.textContent = error.message
+  }
+}
+
+discover()
 start.onclick = async () => {
   start.disabled = true
   const version = ++generation
   try {
     if (!navigator.mediaDevices?.getDisplayMedia)
       throw Error('当前浏览器不支持窗口采集')
+    source = sources.value
+    sources.disabled = true
     const selected = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: { ideal: 20, max: 30 } },
       audio: false,

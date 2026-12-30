@@ -18,7 +18,7 @@ class Playback:
     """The player owns the clock. A transport command alone never opens the mouth."""
 
     def __init__(self, publish, command, perform=None, clock=monotonic):
-        self.on_terminal = None
+        self._terminal_handler = None
         self.receipt = None
         self.publish = publish
         self.command = command
@@ -110,6 +110,22 @@ class Playback:
     def stream_failed(self, buffer):
         if self.clip and self.clip.audio is buffer:
             self._terminal("failed")
+
+    @property
+    def on_terminal(self):
+        return self._terminal_handler[0] if self._terminal_handler else None
+
+    def bind_terminal(self, handler):
+        if self._terminal_handler is not None:
+            raise RuntimeError("播放器已有终止回调")
+        binding = (handler,)
+        self._terminal_handler = binding
+
+        def remove():
+            if self._terminal_handler is binding:
+                self._terminal_handler = None
+
+        return remove
 
     def _terminal(self, phase):
         self.stop(phase, outcome="played" if phase == "idle" else "failed")

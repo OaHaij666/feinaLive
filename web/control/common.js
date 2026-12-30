@@ -18,6 +18,7 @@ export async function api(path, body, method = body == null ? 'GET' : 'POST') {
     const detail = await res.json().catch(() => ({}))
     const error = Error(detail.error || '操作失败')
     if (res.status === 409) error.current = detail.current
+    if (detail.application) error.application = detail.application
     throw error
   }
   if (res.headers.get('Content-Type')?.startsWith('audio/')) return res.blob()

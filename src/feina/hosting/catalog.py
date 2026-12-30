@@ -16,6 +16,7 @@ from feina.plugins.production import (
     BilibiliPlatform,
     BroadcastPlugin,
     DouyinPlatform,
+    LayoutUpdates,
     LibraryPlugin,
     LipSync,
     LivePlugin,
@@ -46,7 +47,7 @@ from feina.plugins.streamer import (
     WorldNotesPlugin,
 )
 from feina.plugins.tools import AvatarTools, ComponentPlugin, MCPPlugin, SystemTools, ToolsPlugin
-from feina.plugins.video import GameVideoPlugin
+from feina.plugins.video import DesktopCapturePlugin, GameVideoPlugin
 from feina.studio.runtime import Studio
 
 
@@ -167,12 +168,14 @@ FEATURES = (
         "工作台",
         "管理主直播页与播放回执。停用会断开页面连接，管理接口仍可用。",
     ),
+    Feature(LayoutUpdates, "布局更新", "工作台", "将已保存布局同步给在线页面。"),
     Feature(
         LibraryPlugin, "本地曲库", "直播互动", "向直播组件提供本地曲目。停用后仍保留素材文件。"
     ),
     Feature(
         GameVideoPlugin, "游戏画面源", "直播互动", "将本机采集的实时画面提供给工作台和直播页。"
     ),
+    Feature(DesktopCapturePlugin, "本机窗口采集", "直播互动", "提供浏览器窗口画面来源。"),
     Feature(PerformancePlugin, "数字人表演输入", "数字人", "汇合表情、动作与语音口型。"),
     Feature(
         ToolsPlugin,

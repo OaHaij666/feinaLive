@@ -84,3 +84,11 @@ MCP waiting
 | [装配入口](../../src/feina/hosting/build.py) | `gateway` 提供三个 ASGI 应用。宿主保留监听端口和只读工作台视图。旧的 `build` 调用者仍可取得 `Studio` |
 
 `assemble` 根据[安装清单](../../src/feina/hosting/catalog.py)和 `plugins.json` 选择实现。管理页支持内置插件的启停与已登记实现的切换。直接使用 Python 的 `kernel.load` 和 `unload` 适用于独立实验，不持久化到管理清单。重启会创建新实例，不迁移旧队列或自动重放外部调用。主直播页仍连接时可重新提供此前验证过的组件声明。
+
+## 注册配置、画面和组件
+
+宿主从已安装的插件类读取 `settings_policies`。插件通过 `Store.bind` 声明当前激活期的校验或应用回调，并把撤销函数登记到 Context。异步应用回调在保存后执行。插件启动时先读取并应用当前配置，再登记绑定。运行期应用失败可以在 `/api/settings` 查看保存版本和最近成功应用的版本。见[网关契约](../contracts/gateway.md#管理端)。
+
+数字人驱动使用 `Stage.register_driver(Driver(...))` 注册，并登记返回的异步清理函数。游戏画面插件依赖 `GameVideo`，调用 `register(VideoSource(...))` 注册来源和撤销函数。默认来源由浏览器采集。其他插件可通过 `publish(source)` 取得发送函数和停用信号，工作台和直播页通过已有订阅入口显示画面。
+
+前端组件在[共享组件目录](../../web/shared/widgets.js)通过 `registerWidget` 登记名称、初始位置、图标和展示逻辑。可选的 `create` 工厂为主直播页提供工具和可回收的运行时。工作台和直播页使用同一份描述，布局继续保存组件类型和实例号。

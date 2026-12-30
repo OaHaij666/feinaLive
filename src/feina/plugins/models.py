@@ -7,8 +7,9 @@ import httpx
 
 from feina import embedding, text, voice
 from feina.config import Store
-from feina.config.catalog import Credentials, Options
+from feina.config.catalog import Credentials, Options, RouteSettings
 from feina.kernel import Context, Plugin
+from feina.text.providers import generation_model
 
 
 class Requests:
@@ -108,9 +109,11 @@ class TextPlugin(Plugin):
     provides = (text.Generator,)
     sections = {"text": text.TextRoute}
     options = Options("text", text.PRESETS, text.PROTOCOLS)
+    settings_policies = {"text": RouteSettings(options, validate_model=generation_model)}
 
     async def setup(self, ctx: Context):
         ctx.provide(text.Generator, await provider(ctx, self.options, Generation))
+        ctx.dispose(ctx.require(Store).bind("text", ready=lambda: not ctx.retiring))
 
 
 class VoicePlugin(Plugin):
@@ -124,8 +127,11 @@ class VoicePlugin(Plugin):
     async def list_voices():
         return await asyncio.to_thread(voice.local.sapi)
 
+    settings_policies = {"voice": RouteSettings(options, list_voices=list_voices)}
+
     async def setup(self, ctx: Context):
         ctx.provide(voice.Synthesizer, await provider(ctx, self.options, Speech))
+        ctx.dispose(ctx.require(Store).bind("voice", ready=lambda: not ctx.retiring))
 
 
 class Embeddings(embedding.Embeddings):
@@ -144,6 +150,8 @@ class EmbeddingPlugin(Plugin):
     provides = (embedding.Embedder,)
     sections = {"embedding": embedding.EmbeddingRoute}
     options = Options("embedding", embedding.PRESETS, embedding.PROTOCOLS)
+    settings_policies = {"embedding": RouteSettings(options)}
 
     async def setup(self, ctx: Context):
         ctx.provide(embedding.Embedder, await provider(ctx, self.options, Embeddings))
+        ctx.dispose(ctx.require(Store).bind("embedding", ready=lambda: not ctx.retiring))

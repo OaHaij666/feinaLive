@@ -46,10 +46,10 @@ class Studio(View):
     director = Service(Director)
     memory = Service(Memory)
 
-    def __init__(self, lookup, ports, catalogs, list_voices):
+    def __init__(self, lookup, ports, policies):
         super().__init__(lookup)
         self.ports = ports
-        self.settings = Settings(lookup, catalogs, list_voices)
+        self.settings = Settings(lookup, policies)
 
     def playback(self):
         audio = self.optional(Playback)
@@ -75,6 +75,8 @@ class Studio(View):
         video = self.optional(GameVideo)
         return dict(
             game_sources=video.describe() if video else {},
+            capture_sources=video.capture_sources() if video else {},
+            settings_application=self.settings.application(),
             ports=self.ports,
             session=room.active if room else None,
             platforms=list(room.platforms) if room else [],
@@ -132,18 +134,13 @@ class Studio(View):
         """Reconcile already-connected pages after the operator changes providers."""
         previous = self.optional(Session)
         had_room = previous is not None and previous.active is not None
-        store, library = self.optional(Store), self.optional(Library)
+        library = self.optional(Library)
         yield
         if had_room and previous is not self.optional(Session):
             self._reset_scene()
         screens = self.optional(Screens)
         if screens is None:
             return
-        current = self.optional(Store)
-        if current and current is not store:
-            layout = current["layout"]
-            screens.prune({item.key for item in layout.items or []})
-            screens.cast("layout", layout.model_dump())
         if library is not self.optional(Library):
             screens.cast("tracks", self.tracks())
 

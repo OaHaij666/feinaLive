@@ -24,7 +24,12 @@ class Drivers:
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}\.js", driver.module):
             raise ValueError("请指定本地浏览器驱动模块")
         self.entries[driver.id] = driver
-        return lambda: self.entries.pop(driver.id, None)
+
+        def remove():
+            if self.entries.get(driver.id) is driver:
+                del self.entries[driver.id]
+
+        return remove
 
     def resolve(self, selected, *, exclude=()):
         driver = self.entries.get(selected)

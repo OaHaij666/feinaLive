@@ -152,6 +152,16 @@ function routeForm(kind, saved, options, voices, changed) {
     return { provider: saved.provider, url: saved.url, model: saved.model }
   }
 }
+export function showMcpApplication(status) {
+  $('mcpApplication').textContent =
+    {
+      applied: '已应用保存的连接配置',
+      failed: '配置已保存，应用失败，请检查服务后重试',
+      pending: '等待应用已保存的连接配置',
+      offline: '配置已保存，启用 MCP 后应用',
+    }[status?.state] ?? ''
+}
+
 export function setup(config, go) {
   const { current, presets, voices } = config
   const rehearsal = setupRehearsal(() => target())
@@ -176,6 +186,7 @@ export function setup(config, go) {
     $('script').dispatchEvent(new Event('input'))
     go('studio')
   }
+  showMcpApplication(config.application?.mcp)
   $('mcp').value = Object.entries(current.mcp.servers)
     .map((pair) => pair.join(' '))
     .join('\n')
@@ -188,7 +199,13 @@ export function setup(config, go) {
         throw Error('每行填写唯一名称和服务地址')
       servers[name] = url
     }
-    await put('mcp', { servers })
+    try {
+      await put('mcp', { servers })
+    } catch (error) {
+      if (error.application) showMcpApplication(error.application)
+      throw error
+    }
+    showMcpApplication((await api('settings')).application?.mcp)
     notice('连接配置已保存')
   })
   fill($('mood'), moods)

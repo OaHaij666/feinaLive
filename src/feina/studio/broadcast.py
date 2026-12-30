@@ -49,7 +49,7 @@ class Broadcast:
         self.workers: set[asyncio.Task] = set()
         self.preparing: Line | None = None
         self.error = ""
-        self.audio.on_terminal = self._terminal
+        self._unbind_terminal = self.audio.bind_terminal(self._terminal)
         self.closed = False
 
     def state(self):
@@ -243,7 +243,7 @@ class Broadcast:
 
     async def close(self):
         self.closed = True
-        self.audio.on_terminal = None
+        self._unbind_terminal()
         self.stop()
         if self.workers:
             _, pending = await asyncio.wait(self.workers, timeout=81)

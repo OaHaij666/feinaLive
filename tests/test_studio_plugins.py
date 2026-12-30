@@ -198,6 +198,34 @@ class StudioPlugins(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("private", response.text)
         self.assertEqual(audit, [ToolExecuted("system.time")])
 
+    async def test_mcp_apply_failure_reports_saved_and_effective_revisions(self):
+        original = (await self.client.get("/api/settings")).json()["application"]["mcp"]
+        self.assertEqual(original["state"], "applied")
+        config = {"servers": {"test": "http://127.0.0.1:8000/mcp"}}
+        with patch.object(self.s.mcp, "replace", side_effect=RuntimeError("fixture")):
+            failed = await self.client.put("/api/settings/mcp", json=config)
+        self.assertEqual(failed.status_code, 503)
+        state = failed.json()["application"]
+        self.assertEqual(state["state"], "failed")
+        self.assertIsNone(state["applied_revision"])
+        self.assertEqual(state["last_applied_revision"], original["applied_revision"])
+        self.assertNotEqual(state["saved_revision"], state["last_applied_revision"])
+        snapshot = (await self.client.get("/api/settings")).json()
+        self.assertEqual(snapshot["current"]["mcp"], config)
+        self.assertEqual(snapshot["application"]["mcp"], state)
+        await self.kernel.disable("mcp")
+        async with echo_server() as url:
+            saved = await self.client.put("/api/settings/mcp", json={"servers": {"echo": url}})
+            self.assertEqual(saved.status_code, 200)
+            snapshot = (await self.client.get("/api/settings")).json()
+            self.assertEqual(snapshot["application"]["mcp"]["state"], "offline")
+            await self.kernel.enable("mcp")
+            snapshot = (await self.client.get("/api/settings")).json()
+            state = snapshot["application"]["mcp"]
+            self.assertEqual(state["state"], "applied")
+            self.assertEqual(state["applied_revision"], state["saved_revision"])
+            await self.client.put("/api/settings/mcp", json={"servers": {}})
+
     async def test_mcp_settings_use_current_instance_including_offline_changes(self):
         old = self.s.mcp
         await self.kernel.disable("mcp")

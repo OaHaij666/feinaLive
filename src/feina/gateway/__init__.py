@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from starlette.datastructures import Headers, MutableHeaders
 
 from feina.studio.services import Unavailable
+from feina.studio.settings import ApplyFailed
 from feina.tools.policy import ToolDenied, UnknownOutcome
 
 from . import http, plugins, sockets
@@ -64,6 +65,8 @@ class LocalOnly:
 
 async def failed(request, exc):
     logging.getLogger(__name__).warning("request_failed %s %s", request.method, type(exc).__name__)
+    if isinstance(exc, ApplyFailed):
+        return JSONResponse({"error": str(exc), "application": exc.state}, 503)
     if isinstance(exc, Unavailable):
         return JSONResponse({"error": "该服务当前未启用，请稍后再试"}, 503)
     if isinstance(exc, ToolDenied):

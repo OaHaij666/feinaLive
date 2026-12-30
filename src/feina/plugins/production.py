@@ -6,6 +6,7 @@ from feina.avatar import Appearance, Performance
 from feina.avatar.drivers import Drivers
 from feina.avatar.stage import Stage
 from feina.config import Store
+from feina.config.catalog import RuntimeSettings
 from feina.kernel import Context, Plugin
 from feina.live import Session
 from feina.live.builtin import BILIBILI, DOUYIN, SIMULATED
@@ -29,6 +30,23 @@ class ScreensPlugin(Plugin):
         screens = Screens()
         ctx.dispose(screens.close)
         ctx.provide(Screens, screens)
+
+
+class LayoutUpdates(Plugin):
+    id = "layout-updates"
+    requires = (Screens, Store)
+    settings_policies = {"layout": RuntimeSettings()}
+
+    async def setup(self, ctx: Context):
+        screens = ctx.require(Screens)
+
+        async def publish_layout(layout):
+            screens.prune({item.key for item in layout.items or []})
+            screens.cast("layout", layout.model_dump())
+
+        store = ctx.require(Store)
+        await publish_layout(store["layout"])
+        ctx.dispose(store.bind("layout", apply=publish_layout, ready=lambda: not ctx.retiring))
 
 
 class LibraryPlugin(Plugin):
@@ -93,6 +111,7 @@ class AvatarPlugin(Plugin):
     requires = (Workspace, Store, Performance)
     provides = (Stage, Drivers)
     sections = {"avatar": Appearance}
+    settings_policies = {"avatar": RuntimeSettings()}
 
     async def setup(self, ctx: Context):
         workspace = ctx.require(Workspace)
@@ -105,6 +124,12 @@ class AvatarPlugin(Plugin):
         drivers = Drivers()
         stage = Stage(lambda: store["avatar"], ctx.require(Performance), drivers)
         ctx.dispose(stage.close)
+
+        def validate(appearance):
+            if appearance.driver not in drivers.entries:
+                raise ValueError("未注册的渲染器")
+
+        ctx.dispose(store.bind("avatar", validate=validate, ready=lambda: not ctx.retiring))
         ctx.task(stage.run())
         ctx.provide(Stage, stage)
         ctx.provide(Drivers, drivers)

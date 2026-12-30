@@ -4,6 +4,7 @@ import json
 from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -53,6 +54,9 @@ class Store:
         path.parent.mkdir(exist_ok=True, parents=True)
         self.schemas = dict(schemas)
         self._closed = False
+        self._applications = {}
+        self._revisions = {key: uuid4().hex for key in schemas}
+        self._effective = {}
         source = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
         if not isinstance(source, dict):
             raise ValueError("配置文件必须为 JSON 对象")
@@ -72,6 +76,35 @@ class Store:
 
     def close(self):
         self._closed = True
+        self._applications.clear()
+
+    def bind(self, key, *, validate=None, apply=None, ready=lambda: True):
+        if self._closed or key not in self.schemas or key in self._applications:
+            raise RuntimeError("配置分区无法绑定")
+        binding = (validate, apply, ready)
+        self._applications[key] = binding
+        self._effective[key] = self.revision(key)
+
+        def remove():
+            if self._applications.get(key) is binding:
+                del self._applications[key]
+                self._effective.pop(key, None)
+
+        return remove
+
+    def binding(self, key):
+        binding = self._applications.get(key)
+        return binding if binding and binding[2]() else (None, None, None)
+
+    def revision(self, key):
+        return self._revisions[key]
+
+    def effective(self, key):
+        return self._effective.get(key) if self.binding(key)[2] else None
+
+    def mark_applied(self, key, revision, binding):
+        if self.binding(key) == binding and self.revision(key) == revision:
+            self._effective[key] = revision
 
     def replace(self, key, data):
         if self._closed:
@@ -91,6 +124,7 @@ class Store:
         )
         temp.replace(self.path)
         self._items = items
+        self._revisions[key] = uuid4().hex
         return record
 
     def compare_and_replace(self, key, expected, data):

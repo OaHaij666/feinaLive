@@ -4,10 +4,10 @@ import { toolPolicy } from './policy.js'
 import { inspector } from './inspector.js'
 import { $, el, connect } from '/shared/net.js'
 import { canvas } from '/shared/canvas.js'
-import { names, row, resolveLayout, widgetIcons } from '/shared/widgets.js'
+import { row, resolveLayout, widgetEntries } from '/shared/widgets.js'
 import { api, action, fill, replaceIfCurrent, notice, icons } from './common.js'
 import { showQueue } from './queue.js'
-import { setup } from './settings.js'
+import { setup, showMcpApplication } from './settings.js'
 icons()
 let current,
   published,
@@ -98,10 +98,10 @@ function edited() {
 }
 const stage = canvas($('stage'), edited, (key) => properties.select(key))
 const properties = inspector(stage, edited)
-for (const [k, name] of Object.entries(names)) {
+for (const [k, { label: name, icon: path }] of widgetEntries()) {
   const b = el('button', '', name)
   const icon = el('i', '')
-  icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${widgetIcons[k]}"/></svg>`
+  icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path ?? ''}"/></svg>`
   b.prepend(icon)
   b.dataset.add = k
   b.disabled = true
@@ -364,6 +364,7 @@ async function refresh() {
     `${s.avatar.device || '等待渲染'} · ${s.avatar.viewers} 个画面连接`
   $('renderMetrics').textContent =
     `渲染中位 ${s.avatar.render_ms ?? '—'} ms · 缓存命中 ${s.avatar.cache_hits} · 替换未消费帧 ${s.avatar.replaced}`
+  showMcpApplication(s.settings_application?.mcp)
   $('servers').textContent = Object.entries(s.mcp)
     .map((pair) => pair.join('　'))
     .join('\n')

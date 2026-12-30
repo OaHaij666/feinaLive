@@ -55,6 +55,15 @@ class Management:
         await self.kernel.load(gateway)
         self._inspect_settings()
 
+    def settings_policies(self):
+        return {
+            key: policy
+            for name, feature in CATALOG.items()
+            for key, policy in getattr(
+                feature.resolve(self.loaded.get(name, "default")), "settings_policies", {}
+            ).items()
+        }
+
     def _record_failure(self, name):
         # Never interpolate exception messages, paths, remote endpoints or settings values.
         logging.getLogger(__name__).warning("plugin_lifecycle_failed %s", name)
@@ -166,7 +175,10 @@ class Management:
                 raise KeyError(name)
             if name not in CATALOG:
                 raise Protected
-            if self.kernel.status(name).blocked:
+            status = self.kernel.status(name)
+            if status.blocked:
+                if status.state is not State.FAILED:
+                    raise Conflict("相关插件正在清理，请等待退场完成")
                 raise Conflict("旧实例未确认退出，请检查外部状态并重启工作台")
             choice = self.plan.selection.update(name, enabled, implementation)
             self.plan.save(choice)

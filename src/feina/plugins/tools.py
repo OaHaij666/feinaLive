@@ -5,6 +5,7 @@ from datetime import datetime
 from feina.avatar import Cue, Performance
 from feina.avatar.stage import Stage
 from feina.config import Store
+from feina.config.catalog import RuntimeSettings
 from feina.contracts.tools import BeforeToolExecution, ToolCalls, ToolExecuted, ToolRequest
 from feina.kernel import Context, Plugin
 from feina.studio.screens import Screens
@@ -84,12 +85,19 @@ class MCPPlugin(Plugin):
     requires = (Store, Registry)
     provides = (Connections,)
     sections = {"mcp": Servers}
+    settings_policies = {"mcp": RuntimeSettings()}
     opener = staticmethod(open_session)
 
     async def setup(self, ctx: Context):
         connections = Connections(ctx.require(Registry), opener=self.opener)
         ctx.dispose(connections.close)
-        await connections.replace(ctx.require(Store)["mcp"].servers)
+        store = ctx.require(Store)
+        await connections.replace(store["mcp"].servers)
+
+        async def apply(settings):
+            await connections.replace(settings.servers)
+
+        ctx.dispose(store.bind("mcp", apply=apply, ready=lambda: not ctx.retiring))
         ctx.provide(Connections, connections)
 
 
@@ -102,13 +110,7 @@ class ComponentPlugin(Plugin):
         screens = ctx.require(Screens)
         ui = ComponentTools(ctx.require(Registry), screens.direct)
         # Replies must still reach pending requests while the service is draining.
-        screens.on_result = ui.finish
-        screens.on_detach = ui.detach
-
-        def unbind():
-            screens.on_result = screens.on_detach = None
-
-        ctx.dispose(unbind)
+        ctx.dispose(screens.bind_tools(ui.finish, ui.detach))
         ctx.dispose(ui.close)
         if screens.owner and screens.declarations:
             ui.register(screens.declarations)

@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 from dataclasses import asdict
 from typing import Annotated, Literal
 
@@ -89,6 +90,22 @@ class SceneControl(SceneRun):
     action: Literal["pause", "resume", "stop", "start"]
 
 
+class TrackResponse(Response):
+    def __init__(self, library, key):
+        super().__init__()
+        self.library = library
+        self.key = key
+
+    async def __call__(self, scope, receive, send):
+        with ExitStack() as assets:
+            try:
+                path, mime = assets.enter_context(self.library.asset(self.key))
+            except KeyError:
+                await Response(status_code=404)(scope, receive, send)
+                return
+            await FileResponse(path, media_type=mime)(scope, receive, send)
+
+
 def outputs(app, s):
     @app.get("/audio/{token}")
     async def audio(token: str):
@@ -101,9 +118,7 @@ def outputs(app, s):
 
     @app.get("/tracks/{key}")
     async def track(key: str):
-        if key not in s.library.tracks:
-            raise HTTPException(404)
-        return FileResponse(s.library.root / key, media_type=s.library.tracks[key]["mime"])
+        return TrackResponse(s.library, key)
 
 
 def controls(app, s):

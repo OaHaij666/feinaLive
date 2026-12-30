@@ -1,5 +1,5 @@
 import { $ } from '/shared/net.js'
-import { instanceKey, names, resolveLayout } from '/shared/widgets.js'
+import { instanceKey, widget, resolveLayout } from '/shared/widgets.js'
 import { action, notice, replaceIfCurrent } from './common.js'
 
 export function inspector(stage, edited) {
@@ -42,7 +42,7 @@ export function inspector(stage, edited) {
         ...items().map(
           (w) =>
             new Option(
-              `${names[w.kind] || w.kind} · ${w.instance || 1}`,
+              `${widget(w.kind)?.label || w.kind} · ${w.instance || 1}`,
               instanceKey(w),
             ),
         ),

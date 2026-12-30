@@ -21,6 +21,26 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
     p.on('console', (e) => {
       if (e.type() === 'error') console.log('Console', i, e.text())
     })
+    if (i < 2)
+      await p.route('**/shared/widgets.js', async (route) => {
+        const script = await route.fetch()
+        const fixture = `
+registerWidget('fixture', {
+  label: '注册测试组件', position: [0.35, 0.3], initial: '待调用', icon: 'M4 4h16v16H4z',
+  create(show) {
+    return { register(add) {
+      add('fixture.ping', '验证组件注册', () => {
+        show('fixture', '已调用')
+        return { ok: true }
+      })
+    } }
+  },
+})`
+        await route.fulfill({
+          response: script,
+          body: (await script.text()) + fixture,
+        })
+      })
     await p.goto(url(i))
     return p
   }
@@ -871,6 +891,30 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
     await l.locator('.gameStatus').getByText('游戏画面已断开').waitFor()
     console.log(
       'portrait driver switch, slow decoding, and game capture composition OK',
+    )
+    await a.click('[data-add=fixture]')
+    await a.locator('.widget.fixture').getByText('待调用').waitFor()
+    await a.click('#save')
+    await l.locator('.widget.fixture').waitFor()
+    await a.waitForFunction(async () =>
+      (await (await fetch('/api/state')).json()).tools.some(
+        (tool) => tool.name === 'ui.fixture.ping',
+      ),
+    )
+    assert.deepEqual((await call('ui.fixture.ping')).result, { ok: true })
+    await l.locator('.widget.fixture').getByText('已调用').waitFor()
+    await a.locator('.widget.fixture').focus()
+    await a.locator('.widget.fixture .remove').click()
+    await a.click('#save')
+    await l.locator('.widget.fixture').waitFor({ state: 'detached' })
+    await a.waitForFunction(
+      async () =>
+        !(await (await fetch('/api/state')).json()).tools.some(
+          (tool) => tool.name === 'ui.fixture.ping',
+        ),
+    )
+    console.log(
+      'registered widget mounts in both pages and withdraws its tool OK',
     )
     await a.setViewportSize({ width: 375, height: 812 })
     await a.screenshot({ path: 'var/mobile.png', fullPage: true })

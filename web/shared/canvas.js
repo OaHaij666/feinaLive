@@ -1,5 +1,5 @@
 import { el } from './net.js'
-import { instanceKey, item, names, draw, subscribe } from './widgets.js'
+import { instanceKey, item, widget, draw, subscribe } from './widgets.js'
 export function canvas(root, edit, select) {
   const nodes = new Map()
   let state = { history: [], counts: {} },
@@ -38,7 +38,7 @@ export function canvas(root, edit, select) {
     if (!edit) return
     const remove = el('button', 'remove', '×'),
       grip = el('button', 'resize', '↘')
-    const label = names[w.kind] || w.kind
+    const label = widget(w.kind)?.label || w.kind
     node.tabIndex = 0
     node.onfocus = () => select?.(key)
     node.setAttribute('role', 'group')

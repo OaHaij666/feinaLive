@@ -9,8 +9,8 @@
 | 路由 | 语义 |
 | --- | --- |
 | `GET /api/state` | 端口、场次、播放、队列、形象、MCP、工具、执行记录和曲库 |
-| `GET /api/settings` | 公开配置、音色与预设，凭据只返回是否存在 |
-| `PUT /api/settings/{key}` | 无条件替换一个配置分区 |
+| `GET /api/settings` | 公开配置、音色、预设及 `application` 生效状态，凭据只返回是否存在 |
+| `PUT /api/settings/{key}` | 保存一个配置分区。运行期应用失败时返回 503，并在 `application` 中返回 `saved_revision`、已确认的 `applied_revision` 和 `last_applied_revision`。无法确认当前生效版本时 `applied_revision` 为 `null` |
 | `PATCH /api/settings/{key}` | 对 `layout`、`scenes`、`tools` 提交完整的 `expected` 和 `value`，冲突返回 409 及 `current` |
 | `POST /api/room` | 用 `platform` 与 `room` 创建场次，取得 `id` |
 | `DELETE /api/room/{sid}` | 仅关闭匹配的场次 |
@@ -118,6 +118,6 @@
 
 只有主叠加层处理 `play`、`pause`、`resume`、`stop`、`invoke` 并提交 `progress`、`tools`、`result`、`mirror`。播放回执含 `id`、`sequence`、`phase`、`position`、`level` 和可选 `duration`。注册组件工具时一次提交完整列表，最多 128 个。数字人连接只读。`mount` 消息指定驱动模块，驱动在 `web/shared/avatar/` 下导出 `mount(canvas)`，返回 `frame(packet)` 和 `close()`。JSON 帧通过 `frame` 消息携带缩放和驱动数据，二进制帧携带缩放百分比首字节和驱动数据。切换驱动或重连时重新挂载。服务端插件通过 `Drivers.register` 同时提供浏览器模块和将 `Pose` 解释为帧的工厂。
 
-本机窗口采集通过工作台的 `/capture/desktop` WebSocket 发送 JPEG 帧，每个源只接受一个发布者。工作台与直播页各通过自身端口的 `/game/desktop` 读取最新画面和断线状态。组件用 `source` 选择画面源，空值保留留白。
+工作台通过 `GET /api/state` 的 `game_sources` 和 `capture_sources` 发现画面源。内置 `desktop` 由窗口采集插件注册。浏览器采集使用工作台的 `/capture/{source}` 发送 JPEG 帧，每个源同一时间只有一个发布者。工作台与直播页各通过自身端口的 `/game/{source}` 订阅最新帧和断线状态。来源停用时撤销发布和订阅，恢复后重新连接。组件用 `source` 选择画面源，空值保留留白。
 
 [布局模型](../../src/feina/studio/schema.py) 用 `kind` 与 `instance` 标识组件，副本名为 `kind_编号`。`items: null` 表示默认布局，空列表隐藏全部。命名场景上限 24，组件实例编号 1 至 64。新增组件时在 [widgets.js](../../web/shared/widgets.js) 定义预设和绘制，需要本地行为时在 [components.js](../../web/overlay/components.js) 注册工厂。工具注册可选，组件不要读取管理端 API。

@@ -8,7 +8,8 @@ from feina.avatar.tha import THA
 from feina.config import Store
 from feina.kernel import Context, Plugin
 from feina.live import Session
-from feina.live.bilibili import bilibili
+from feina.live.builtin import BILIBILI, DOUYIN, SIMULATED
+from feina.live.platforms import Platforms
 from feina.playout import Playback
 from feina.studio.broadcast import Broadcast
 from feina.studio.library import Library
@@ -42,20 +43,49 @@ class LibraryPlugin(Plugin):
 class LivePlugin(Plugin):
     id = "live"
     requires = (Screens,)
-    provides = (Session,)
-
-    def create(self, send):
-        return Session(send, {"bilibili": bilibili})
+    provides = (Session, Platforms)
+    only = None
 
     async def setup(self, ctx: Context):
-        session = self.create(ctx.require(Screens).cast)
+        platforms = Platforms()
+        session = Session(ctx.require(Screens).cast, platforms, only=self.only)
         ctx.dispose(session.close)
+        ctx.provide(Platforms, platforms)
         ctx.provide(Session, session)
 
 
 class RehearsalLive(LivePlugin):
-    def create(self, send):
-        return Session(send, {}, platforms=("simulated",))
+    only = SIMULATED.id
+
+
+class LivePlatformPlugin(Plugin):
+    requires = (Platforms, Session)
+
+    async def setup(self, ctx: Context):
+        registry = ctx.require(Platforms)
+        session = ctx.require(Session)
+        unregister = registry.register(self.platform)
+
+        async def dispose():
+            unregister()
+            await session.deactivate(self.platform.id)
+
+        ctx.dispose(dispose)
+
+
+class SimulatedPlatform(LivePlatformPlugin):
+    id = "live-simulated"
+    platform = SIMULATED
+
+
+class BilibiliPlatform(LivePlatformPlugin):
+    id = "live-bilibili"
+    platform = BILIBILI
+
+
+class DouyinPlatform(LivePlatformPlugin):
+    id = "live-douyin"
+    platform = DOUYIN
 
 
 class AvatarPlugin(Plugin):

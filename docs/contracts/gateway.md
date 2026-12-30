@@ -14,6 +14,7 @@
 | `PATCH /api/settings/{key}` | 对 `layout`、`scenes`、`tools` 提交完整的 `expected` 和 `value`，冲突返回 409 及 `current` |
 | `POST /api/room` | 用 `platform` 与 `room` 创建场次，取得 `id` |
 | `DELETE /api/room/{sid}` | 仅关闭匹配的场次 |
+| `POST /api/room/{sid}/heartbeat` 与 `DELETE /api/room/{sid}/heartbeat` | 本机中继续期或报告断开 |
 | `POST /api/room/{sid}/events` | 以统一消息格式提交模拟事件或已授权的本机抖音中继事件，返回 `accepted` |
 | `POST /api/preview` | 试听文本，返回音频和 `X-Audio-Bytes`。可解析的 WAV 另返回时长、采样率和声道信息 |
 | `POST /api/say`、`POST /api/queue` | `text` 长度 1 至 800，`mood` 可选。立即送播或入队，后者返回 202 和语句 `id` |
@@ -23,7 +24,7 @@
 | `POST /api/invoke/{name}` | 显式调用，参数放入 `arguments` 对象 |
 | `POST /api/tracks`、`DELETE /api/tracks/{key}` | 使用 multipart `file` 上传有权使用的 WAV 或 MP3，或按键移除 |
 
-直播平台值包括 `simulated`、`bilibili`、`douyin`。B 站使用公开连接器和数字房间号。抖音采集由外部中继负责。以下事件可提交给模拟场次，重复提交相同标识可检查去重。
+通过 `GET /api/state` 的 `live_platforms` 发现可选平台、接入方式和默认房间。内置 `simulated`、`bilibili` 和 `douyin` 各由独立插件注册。B 站使用数字房间号。抖音采集由外部中继负责。中继可每 10 秒续期，或通过有效事件续期，30 秒无活动显示断开。以下事件可提交给模拟场次，重复提交相同标识可检查去重。
 
 ```json
 {"kind":"gift","user":"夏日汽水","text":"星星 × 3","event_id":"gift-123"}

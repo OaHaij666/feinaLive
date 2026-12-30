@@ -11,11 +11,12 @@ from pydantic import Field
 
 from feina.config import Record
 
+from .platforms import Platforms
 from .protocols import ConnectorMap
 
 
 class Room(Record):
-    platform: Literal["simulated", "bilibili", "douyin"] = "simulated"
+    platform: str = Field(default="simulated", min_length=1, max_length=80)
     room: str = Field(default="排练室 01", min_length=1, max_length=80)
 
 
@@ -31,13 +32,24 @@ class Session:
     def __init__(
         self,
         send: Callable[[str, dict], None],
-        connectors: ConnectorMap,
+        registry: Platforms | ConnectorMap,
         *,
-        platforms=("simulated", "bilibili", "douyin"),
+        only: str | None = None,
     ):
-        self.platforms = platforms
+        if not isinstance(registry, Platforms):
+            # Keep local embedders that supply a connector mapping working.
+            from dataclasses import replace
+
+            from .builtin import BILIBILI, DOUYIN, SIMULATED
+
+            connectors, registry = registry, Platforms()
+            for item in (SIMULATED, BILIBILI, DOUYIN):
+                source = connectors.get(item.id)
+                if item.id == SIMULATED.id or item.mode == "relay" or source:
+                    registry.register(replace(item, connector=source))
+        self.registry = registry
+        self.only = only
         self.send = send
-        self.connectors = connectors
         self.task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
         self.closed = False
@@ -46,13 +58,28 @@ class Session:
         self.seen = {}
         self.counts = {}
         self._observers = set()
+        self._renew = asyncio.Event()
+        self._deadline = 0.0
+        self._prepare = None
+        self._dirty = False
+
+    @property
+    def platforms(self):
+        return tuple(key for key in self.registry.items if self.only is None or key == self.only)
+
+    def describe(self):
+        return [self.registry.items[key].describe() for key in self.platforms]
 
     def subscribe(self, callback):
         self._observers.add(callback)
         return lambda: self._observers.discard(callback)
 
     def state(self):
-        return dict(room=self.active, history=list(self.history), counts=self.counts.copy())
+        return dict(
+            room=self.active.copy() if self.active else None,
+            history=list(self.history),
+            counts=self.counts.copy(),
+        )
 
     def accept(self, session, event):
         if not self.active or self.active["id"] != session:
@@ -76,61 +103,155 @@ class Session:
                 logging.getLogger(__name__).warning("live_observer_failed %s", type(exc).__name__)
         return True
 
-    async def switch(self, room=None, *, expected=None):
+    def _current(self, sid):
+        return self.active is not None and self.active["id"] == sid
+
+    def _status(self, sid, value):
+        if self._current(sid) and self.active["status"] != value:
+            self.active["status"] = value
+            self.send("session", self.state())
+
+    def _input(self, sid):
+        platform = self.registry.items.get(self.active["platform"]) if self._current(sid) else None
+        if not platform or platform.mode == "direct":
+            raise ValueError("当前场次不接受注入")
+        return platform
+
+    def inject(self, sid, message):
+        platform = self._input(sid)
+        if platform.mode == "relay":
+            self._heartbeat(sid, platform)
+        return self.accept(sid, message)
+
+    def relay(self, sid, connected):
+        platform = self._input(sid)
+        if platform.mode != "relay":
+            raise ValueError("当前场次未使用中继")
+        if connected:
+            self._heartbeat(sid, platform)
+        else:
+            self._deadline = 0.0
+            self._renew.set()
+            self._status(sid, platform.offline)
+
+    def _heartbeat(self, sid, platform):
+        self._deadline = asyncio.get_running_loop().time() + platform.lease
+        self._renew.set()
+        self._status(sid, platform.online)
+
+    async def _watch_relay(self, sid, platform):
+        clock = asyncio.get_running_loop().time
+        while self._current(sid):
+            self._renew.clear()
+            try:
+                delay = max(0, self._deadline - clock()) if self._deadline else None
+                async with asyncio.timeout(delay):
+                    await self._renew.wait()
+            except TimeoutError:
+                if self._deadline and self._deadline <= clock():
+                    self._deadline = 0.0
+                    self._status(sid, platform.offline)
+
+    async def switch(self, room=None, *, expected=None, prepare=None, only_platform=None):
         async with self._lock:
-            if room and room.platform not in self.platforms:
-                raise ValueError("当前直播插件只接受模拟房间，可在插件管理中切换实现")
+            if only_platform and (not self.active or self.active["platform"] != only_platform):
+                return
             if self.closed and room:
                 raise RuntimeError("直播会话已关闭")
-            if expected is not None and (not self.active or self.active["id"] != expected):
+            if expected is not None and not self._current(expected):
                 raise ValueError("当前场次已更换")
-            if (
-                room
-                and room.platform == "bilibili"
-                and (not room.room.isdecimal() or int(room.room) <= 0)
-            ):
-                raise ValueError("请输入数字房间号")
+            if room:
+                if room.platform not in self.platforms:
+                    raise ValueError("当前直播插件未启用该平台")
+                platform = self.registry.items[room.platform]
+                platform.validate(room.room)
+            if prepare is not None:
+                self._prepare = prepare
+            previous = self.active
+            self._dirty = self._dirty or previous is not None
             self.active = None
-            if self.task:
-                self.task.cancel()
-                _, pending = await asyncio.wait([self.task], timeout=10)
-                if pending:
-                    raise RuntimeError("上一个直播连接仍在运行")
-                if not self.task.cancelled():
-                    self.task.result()
-                self.task = None
             self.history.clear()
             self.seen.clear()
             self.counts.clear()
+            self._deadline = 0.0
+            if previous:
+                self.send("session", self.state())
+            try:
+                await self._stop_source()
+            finally:
+                if self._prepare:
+                    await self._prepare(self._dirty)
+                    self._dirty = False
             if room:
+                if self.closed or self.registry.items.get(platform.id) is not platform:
+                    raise ValueError("直播平台已停用")
                 sid = uuid4().hex
-                source = self.connectors.get(room.platform)
                 self.active = dict(
                     **room.model_dump(),
                     id=sid,
-                    status="连接中"
-                    if source
-                    else ("等待授权中继" if room.platform == "douyin" else "已连接"),
+                    status=platform.idle,
+                    label=platform.label,
+                    mode=platform.mode,
                 )
-                if source:
-                    self.task = asyncio.create_task(self._listen(source, room.room, sid))
-            self.send("session", self.state())
-            return self.active
+                if platform.connector:
+                    self.task = asyncio.create_task(self._listen(platform, room.room, sid))
+                elif platform.mode == "relay":
+                    self.task = asyncio.create_task(self._watch_relay(sid, platform))
+                self.send("session", self.state())
+            return self.active.copy() if self.active else None
+
+    async def _stop_source(self):
+        if not self.task:
+            return
+        if not self.task.done() and not self.task.cancelling():
+            self.task.cancel()
+        _, pending = await asyncio.wait([self.task], timeout=10)
+        if pending:
+            raise ValueError("上一个直播连接仍在退出，请稍后重试")
+        task, self.task = self.task, None
+        if not task.cancelled() and task.exception():
+            logging.getLogger(__name__).warning(
+                "live_connection_cleanup_failed %s", type(task.exception()).__name__
+            )
+            raise ValueError("上一个直播连接清理失败，已断开，请重试")
+
+    async def deactivate(self, platform):
+        await self.switch(only_platform=platform)
 
     async def close(self):
         self.closed = True
         await self.switch()
 
-    async def _listen(self, source, room, sid):
-        def state(value):
-            if self.active and self.active["id"] == sid:
-                self.active["status"] = value
-                self.send("session", self.state())
+    async def _listen(self, platform, room, sid):
+        delay = 2
+        while self._current(sid):
+            valid = [True]
 
-        while self.active and self.active["id"] == sid:
+            def state(value, valid=valid):
+                nonlocal delay
+                if valid[0] and self._current(sid):
+                    if value == platform.online:
+                        delay = 2
+                    self._status(sid, value)
+
+            def emit(message, valid=valid):
+                return valid[0] and self.accept(sid, message)
+
+            state(platform.idle)
+            reason = "连接已断开"
             try:
-                await source(room, lambda m: self.accept(sid, m), state)
+                await platform.connector(room, emit, state)
             except Exception as exc:
-                logging.getLogger(__name__).warning("connector_retry %s", type(exc).__name__)
-            state("连接中断，5 秒后重试")
-            await asyncio.sleep(5)
+                if not self._current(sid):
+                    raise
+                if type(exc) is ConnectionError and exc.args:
+                    reason = str(exc)[:100]
+                else:
+                    reason = "连接异常"
+                    logging.getLogger(__name__).warning("connector_retry %s", type(exc).__name__)
+            finally:
+                valid[0] = False
+            if self._current(sid):
+                self._status(sid, f"{reason}，{delay} 秒后重试")
+                await asyncio.sleep(delay)
+                delay = min(30, delay * 2)

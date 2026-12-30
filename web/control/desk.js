@@ -12,6 +12,7 @@ icons()
 let current,
   published,
   tools = [],
+  livePlatforms = [],
   session,
   mediaURL = '',
   phase = 'idle',
@@ -172,11 +173,11 @@ function feed(data) {
     ? room.room + ' · ' + room.status
     : '未连接直播间'
   $('session').textContent = room
-    ? `${{ simulated: '本地模拟', bilibili: '哔哩哔哩', douyin: '抖音中继' }[room.platform]} · 场次 ${room.id.slice(0, 8)}`
+    ? `${room.label} · 场次 ${room.id.slice(0, 8)}`
     : '选择平台连接直播间，或在模拟房间里排练。'
   $('joinButton').textContent = room ? '切换房间' : '连接房间'
   $('leave').hidden = !room
-  $('emit').disabled = !connected || room?.platform !== 'simulated'
+  $('emit').disabled = !connected || room?.mode !== 'local'
   $('count').textContent = Object.values(data.counts).reduce((a, b) => a + b, 0)
   $('feed').replaceChildren(...[...data.history].reverse().map(row))
   $('empty').hidden = !!data.history.length
@@ -185,7 +186,7 @@ function feed(data) {
     : '连接模拟房间，试着发送一条弹幕'
 }
 $('platform').onchange = () => {
-  $('room').value = $('platform').value === 'simulated' ? '排练室 01' : ''
+  $('room').value = livePlatforms.find((p) => p.id === $('platform').value)?.default_room || ''
   $('room').placeholder = '房间号'
 }
 $('join').onsubmit = action(async () =>
@@ -306,16 +307,18 @@ async function refresh() {
   const s = await api('state')
   director.update(s, stamp)
   screenCount(s.screens)
-  const platforms = s.platforms
-  for (const option of $('platform').options)
-    option.disabled = !platforms.includes(option.value)
-  if (platforms.length && !platforms.includes($('platform').value)) {
-    $('platform').value = platforms[0]
-    $('platform').onchange()
+  if (JSON.stringify(s.live_platforms) !== JSON.stringify(livePlatforms)) {
+    const selected = $('platform').value
+    livePlatforms = s.live_platforms
+    fill($('platform'), Object.fromEntries(livePlatforms.map((p) => [p.id, p.label])))
+    if (livePlatforms.some((p) => p.id === selected)) $('platform').value = selected
+    else if (s.session && livePlatforms.some((p) => p.id === s.session.platform)) {
+      $('platform').value = s.session.platform
+      $('room').value = s.session.room
+    } else $('platform').onchange()
   }
-  $('platform').disabled = !platforms.length
-  $('joinButton').disabled = !platforms.length
-  if (!platforms.length) $('roomTitle').textContent = '直播接入已停用'
+  $('platform').disabled = $('joinButton').disabled = !livePlatforms.length
+  if (!livePlatforms.length) $('roomTitle').textContent = '直播接入已停用'
   else if (!s.session) $('roomTitle').textContent = '未连接直播间'
   mediaURL = `http://${location.hostname}:${s.ports.portrait}/`
   $('portrait').href = $('avatarURL').value = mediaURL

@@ -240,8 +240,7 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
       await a.click('#confirmChange')
       await a.waitForFunction(
         (disabled) =>
-          document.querySelector('#platform option[value=bilibili]')
-            .disabled === disabled,
+          !document.querySelector('#platform option[value=bilibili]') === disabled,
         key === 'rehearsal',
       )
     }

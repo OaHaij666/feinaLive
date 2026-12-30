@@ -3,7 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import httpx
 
@@ -34,6 +34,31 @@ class Show(unittest.IsolatedAsyncioTestCase):
         response = await self.client.post("/api/activities/" + path, json=body)
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
+
+    async def test_room_switch_failure_withdraws_old_output(self):
+        room = await self.s.switch(Room())
+        self.s.audio.start("上一场", b"test", "audio/wav", "neutral")
+        self.s.screens.values["timer"] = "10:00"
+        with patch.object(
+            self.s.director, "stop", new=AsyncMock(side_effect=RuntimeError("fixture"))
+        ):
+            result = await self.client.post("/api/room", json={"room": "new"})
+        self.assertEqual(result.status_code, 422)
+        self.assertIsNone((await self.client.get("/api/state")).json()["session"])
+        self.assertIsNone(self.s.audio.clip)
+        self.assertFalse(self.s.screens.values)
+        self.assertEqual(
+            (
+                await self.client.post(
+                    f"/api/room/{room['id']}/events",
+                    json={"user": "旧观众", "text": "旧消息"},
+                )
+            ).status_code,
+            422,
+        )
+        self.assertEqual(
+            (await self.client.post("/api/room", json={"room": "new"})).status_code, 200
+        )
 
     async def test_offline_room_activation_and_stop(self):
         self.s.model.complete = AsyncMock(side_effect=AssertionError("no cloud"))

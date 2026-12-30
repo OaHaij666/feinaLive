@@ -1,6 +1,8 @@
 import { el } from './net.js'
+import { gamePicture } from './game.js'
 export const names = {
-  frame: '游戏留白',
+  frame: '游戏画面',
+  avatar: '数字人',
   chat: '弹幕',
   stats: '统计',
   clock: '时钟',
@@ -10,6 +12,7 @@ export const names = {
 }
 const positions = {
   frame: [0.074, 0.326],
+  avatar: [0.77, 0.81],
   chat: [0.96, 0.326],
   stats: [0.374, 0.949],
   clock: [0.032, 0.949],
@@ -22,9 +25,10 @@ export function instanceKey(w) {
 }
 export function item(kind) {
   const [x, y] = positions[kind]
-  return { instance: 1, opacity: 1, label: '', kind, x, y, scale: 1 }
+  return { instance: 1, opacity: 1, label: '', kind, x, y, scale: 1, source: '' }
 }
 export const widgetIcons = {
+  avatar: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM8 10h.1m7.9 0h.1m-7 4q3 4 6 0',
   frame:
     'M9 4H5q-2 0-2 2v3m12-5h4q2 0 2 2v3M3 15v3q0 2 2 2h4m12-5v3q0 2-2 2h-4',
   music: 'M9 17V6l11-3v12M9 17c0 4-7 5-7 1s7-5 7-1M20 15c0 4-7 5-7 1s7-5 7-1',
@@ -55,6 +59,7 @@ export function draw(node, kind) {
     node.textContent = '未安装组件 · ' + kind
     return
   }
+  if (kind === 'avatar') return
   if (kind === 'frame') {
     node.innerHTML =
       '<i></i><i></i><i></i><i></i><img class="pin" alt="" src="/shared/pin.svg"><img class="bow" alt="" src="/shared/bow.svg">'
@@ -88,7 +93,15 @@ export function draw(node, kind) {
   else if (kind === 'dice') value.textContent = '⚄'
 }
 
-export function subscribe(kind, node, set) {
+export function subscribe(kind, node, set, widget, portraitURL) {
+  if (kind === 'frame' && widget.source) return gamePicture(node, widget.source)
+  if (kind === 'avatar' && portraitURL) {
+    const frame = el('iframe', 'avatarPicture')
+    frame.title = '数字人画面'
+    frame.src = portraitURL
+    node.prepend(frame)
+    return { close: () => frame.remove() }
+  }
   if (kind === 'clock') {
     const tick = () =>
       set(new Date().toLocaleTimeString('zh-CN', { hour12: false }))

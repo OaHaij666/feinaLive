@@ -192,8 +192,8 @@ class StudioPlugins(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(perf.level, 0)
             await self.kernel.enable("avatar")
             audio.report(token, 1, "playing", 0.2, 0.6)
-            self.assertEqual(s.perf.level, 0.6)
-            self.assertEqual(perf.level, 0)
+            self.assertIs(s.perf, perf)
+            self.assertEqual(perf.level, 0.6)
             self.assertEqual(s.tools.groups()["avatar"], 2)
             await self.kernel.disable("voice")
             self.assertIsNone(audio.clip)
@@ -365,14 +365,17 @@ class StudioPlugins(unittest.IsolatedAsyncioTestCase):
             return None
 
         old = self.s.stage
-        old.factories["test"] = factory
+        from feina.avatar.drivers import Driver
+
+        old.drivers.register(Driver("test", "Fixture", "puppet.js", factory))
         await self.s.settings.update("avatar", {"driver": "test"})
         async with asyncio.timeout(5):
             with old.subscribe() as frames:
                 try:
                     await started.wait()
                     stop = asyncio.create_task(self.kernel.disable("avatar"))
-                    self.assertIsNone(await frames.get())
+                    while await frames.get() is not None:
+                        pass
                     self.assertFalse(stop.done())
                 finally:
                     release.set()

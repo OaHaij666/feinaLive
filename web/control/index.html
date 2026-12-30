@@ -137,6 +137,10 @@
                       placeholder="使用预设标题"
                       maxlength="20"
                   /></label>
+                  <label id="gameSourceSetting" hidden>游戏画面源
+                    <select id="gameSource" aria-label="游戏画面源"></select>
+                    <a href="/capture.html" target="_blank" rel="noopener" id="captureWindow">打开窗口采集</a>
+                  </label>
                 </div>
                 <div class="line wrap">
                   <input
@@ -281,10 +285,7 @@
                   id="fps"
               /></label>
               <label
-                >渲染方案<select id="driver">
-                  <option value="tha">THA3 · 本地推理</option>
-                  <option value="puppet">轻量立绘</option>
-                </select></label
+                >渲染方案<select id="driver"></select></label
               ><label>常驻表情<select id="rest"></select></label
               ><label
                 >画面缩放<input

@@ -16,6 +16,7 @@ let current,
   mediaURL = '',
   phase = 'idle',
   list = '',
+  driverChoices = '',
   preview,
   previewToken = 0,
   connected = false
@@ -318,9 +319,18 @@ async function refresh() {
   if (!platforms.length) $('roomTitle').textContent = '直播接入已停用'
   else if (!s.session) $('roomTitle').textContent = '未连接直播间'
   mediaURL = `http://${location.hostname}:${s.ports.portrait}/`
+  stage.portrait(mediaURL)
+  properties.sources(s.game_sources)
   $('portrait').href = $('avatarURL').value = mediaURL
   $('screen').href = $('overlayURL').value =
     `http://${location.hostname}:${s.ports.overlay}/`
+  const drivers = JSON.stringify(s.avatar.drivers)
+  if (drivers !== driverChoices) {
+    driverChoices = drivers
+    const chosen = $('driver').value || s.avatar.configured
+    fill($('driver'), s.avatar.drivers)
+    if (Object.hasOwn(s.avatar.drivers, chosen)) $('driver').value = chosen
+  }
   $('device').textContent =
     s.avatar.error ||
     `${s.avatar.device || '等待渲染'} · ${s.avatar.viewers} 个画面连接`
@@ -355,6 +365,7 @@ const connection = connect(
   ({ type, body }) => {
     switch (type) {
       case 'init':
+        stage.portrait(`http://${location.hostname}:${body.portrait_port}/`)
         status(true)
         syncLayout(body.layout)
         for (const [kind, value] of Object.entries(body.values))

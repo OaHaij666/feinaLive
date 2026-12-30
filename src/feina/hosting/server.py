@@ -7,6 +7,8 @@ from pathlib import Path
 import uvicorn
 from pydantic import ValidationError
 
+from feina.studio.video import MAX_FRAME
+
 from .build import assemble
 from .diagnostics import diagnostics
 
@@ -34,7 +36,7 @@ async def serve(root, data, base):
                         lifespan="off",
                         access_log=False,
                         log_level="warning",
-                        ws_max_size=65536,
+                        ws_max_size=MAX_FRAME if role == "control" else 65536,
                         # Portrait frames are already PNG compressed. Avoid deflating each
                         # frame again on the event loop for every viewer.
                         ws_per_message_deflate=role != "portrait",

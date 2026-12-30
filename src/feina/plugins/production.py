@@ -2,7 +2,9 @@
 
 import asyncio
 
-from feina.avatar import Appearance, Performance
+from feina.avatar import Appearance, Performance, Puppet
+from feina.avatar.drivers import Driver, Drivers
+from feina.avatar.output import PortraitOutput
 from feina.avatar.stage import Stage
 from feina.avatar.tha import THA
 from feina.config import Store
@@ -14,6 +16,7 @@ from feina.studio.broadcast import Broadcast
 from feina.studio.library import Library
 from feina.studio.schema import Layout, Scenes
 from feina.studio.screens import Screens
+from feina.studio.video import GameVideo
 from feina.voice import Synthesizer
 
 from .base import Workspace
@@ -28,6 +31,16 @@ class ScreensPlugin(Plugin):
         screens = Screens()
         ctx.dispose(screens.close)
         ctx.provide(Screens, screens)
+
+
+class GameVideoPlugin(Plugin):
+    id = "game-video"
+    provides = (GameVideo,)
+
+    async def setup(self, ctx: Context):
+        video = GameVideo()
+        ctx.dispose(video.close)
+        ctx.provide(GameVideo, video)
 
 
 class LibraryPlugin(Plugin):
@@ -58,10 +71,18 @@ class RehearsalLive(LivePlugin):
         return Session(send, {}, platforms=("simulated",))
 
 
+class PerformancePlugin(Plugin):
+    id = "avatar-performance"
+    provides = (Performance,)
+
+    async def setup(self, ctx: Context):
+        ctx.provide(Performance, Performance())
+
+
 class AvatarPlugin(Plugin):
     id = "avatar"
-    requires = (Workspace, Store)
-    provides = (Stage, Performance)
+    requires = (Workspace, Store, Performance)
+    provides = (Stage, Drivers)
     sections = {"avatar": Appearance}
 
     async def setup(self, ctx: Context):
@@ -72,16 +93,53 @@ class AvatarPlugin(Plugin):
             (models / name).is_file() for name in ("decomposer.onnx", "merge.onnx")
         ):
             store.replace("avatar", {"driver": "puppet"})
-        perf = Performance()
-        stage = Stage(
-            lambda: store["avatar"],
-            perf,
-            {"tha": lambda: THA(models, workspace.root / "web/portrait/feina.png")},
-        )
+        drivers = Drivers()
+        stage = Stage(lambda: store["avatar"], ctx.require(Performance), drivers)
         ctx.dispose(stage.close)
         ctx.task(stage.run())
         ctx.provide(Stage, stage)
-        ctx.provide(Performance, perf)
+        ctx.provide(Drivers, drivers)
+
+
+class PuppetDriver(Plugin):
+    id = "avatar-puppet"
+    requires = (Drivers,)
+
+    async def setup(self, ctx: Context):
+        ctx.dispose(
+            ctx.require(Drivers).register(
+                Driver("puppet", "轻量立绘", "puppet.js", Puppet, fallback=True),
+            )
+        )
+
+
+class THADriver(Plugin):
+    id = "avatar-tha"
+    requires = (Drivers, Workspace)
+
+    async def setup(self, ctx: Context):
+        workspace = ctx.require(Workspace)
+        ctx.dispose(
+            ctx.require(Drivers).register(
+                Driver(
+                    "tha",
+                    "THA3 · 本地推理",
+                    "png.js",
+                    lambda: THA(workspace.data / "tha", workspace.root / "web/portrait/feina.png"),
+                )
+            )
+        )
+
+
+class PortraitOutputPlugin(Plugin):
+    id = "avatar-output"
+    requires = (Stage,)
+    provides = (PortraitOutput,)
+
+    async def setup(self, ctx: Context):
+        output = PortraitOutput(ctx.require(Stage))
+        ctx.dispose(output.close)
+        ctx.provide(PortraitOutput, output)
 
 
 class PlayoutPlugin(Plugin):
@@ -105,7 +163,7 @@ class PlayoutPlugin(Plugin):
 
 class LipSync(Plugin):
     id = "lip-sync"
-    requires = (Playback, Performance)
+    requires = (Playback, Performance, Stage)
 
     async def setup(self, ctx: Context):
         audio = ctx.require(Playback)

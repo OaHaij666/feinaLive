@@ -13,12 +13,17 @@ from feina.plugins.models import TextPlugin, VoicePlugin
 from feina.plugins.production import (
     AvatarPlugin,
     BroadcastPlugin,
+    GameVideoPlugin,
     LibraryPlugin,
     LipSync,
     LivePlugin,
+    PerformancePlugin,
     PlayoutPlugin,
+    PortraitOutputPlugin,
+    PuppetDriver,
     RehearsalLive,
     ScreensPlugin,
+    THADriver,
 )
 from feina.plugins.scene import (
     ExpressionPlugin,
@@ -191,7 +196,19 @@ FEATURES = (
         "模拟房间、哔哩哔哩和抖音中继",
         (("rehearsal", "仅本地模拟房间", RehearsalLive),),
     ),
+    Feature(
+        GameVideoPlugin, "游戏画面源", "直播互动", "将本机采集的实时画面提供给工作台和直播页。"
+    ),
+    Feature(PerformancePlugin, "数字人表演输入", "数字人", "汇合表情、动作与语音口型。"),
     Feature(AvatarPlugin, "数字人渲染", "数字人", "向独立画面输出表情和姿态。停用后语音仍可播放。"),
+    Feature(PuppetDriver, "轻量立绘驱动", "数字人", "在浏览器中把表演姿态绘制为立绘。"),
+    Feature(THADriver, "THA3 渲染驱动", "数字人", "使用本地模型计算画面。"),
+    Feature(
+        PortraitOutputPlugin,
+        "数字人画面输出",
+        "数字人",
+        "提供独立数字人网页及直播场景中的挂载画面。",
+    ),
     Feature(AvatarTools, "表演工具", "数字人", "向工具目录提供临时动作、表情和复位操作。"),
     Feature(
         PlayoutPlugin,

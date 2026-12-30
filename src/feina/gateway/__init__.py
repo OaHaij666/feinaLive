@@ -43,13 +43,13 @@ class LocalOnly:
                 h["x-content-type-options"] = "nosniff"
                 domain = host.split(":")[0]
                 parent = (
-                    f"http://{domain}:{self.ports['control']}"
+                    f"http://{domain}:{self.ports['control']} http://{domain}:{self.ports['overlay']}"
                     if self.role == "portrait"
                     else "'none'"
                 )
                 frame = (
                     f"http://{domain}:{self.ports['portrait']}"
-                    if self.role == "control"
+                    if self.role in ("control", "overlay")
                     else "'none'"
                 )
                 h["content-security-policy"] = (

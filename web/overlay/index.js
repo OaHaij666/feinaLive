@@ -57,6 +57,7 @@ const send = connect(({ type, body }) => {
   switch (type) {
     case 'init':
       owner = body.owner
+      stage.portrait(`http://${location.hostname}:${body.portrait_port}/`)
       body.layout = resolveLayout(body.layout)
       stage.render(body.layout)
       plugins.tracks(body.tracks)

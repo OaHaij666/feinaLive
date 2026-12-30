@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from feina.avatar import Cue, Performance
+from feina.avatar.stage import Stage
 from feina.config import Store
 from feina.contracts.tools import BeforeToolExecution, ToolCalls, ToolExecuted, ToolRequest
 from feina.kernel import Context, Plugin
@@ -53,7 +54,7 @@ class SystemTools(Plugin):
 
 class AvatarTools(Plugin):
     id = "avatar-tools"
-    requires = (Registry, Performance)
+    requires = (Registry, Performance, Stage)
 
     async def setup(self, ctx: Context):
         perf = ctx.require(Performance)

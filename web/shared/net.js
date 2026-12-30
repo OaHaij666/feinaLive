@@ -1,10 +1,10 @@
 export const $ = (id) => document.getElementById(id)
-export function connect(receive, offline) {
+export function connect(receive, offline, path = '/stream') {
   let ws,
     retry,
     closed = false
   function open() {
-    ws = new WebSocket(`ws://${location.host}/stream`)
+    ws = new WebSocket(`ws://${location.host}${path}`)
     ws.onmessage = (e) =>
       receive(e.data instanceof Blob ? e.data : JSON.parse(e.data))
     ws.onclose = () => {
@@ -12,14 +12,16 @@ export function connect(receive, offline) {
       if (!closed) retry = setTimeout(open, 1300)
     }
   }
-  window.addEventListener('pagehide', () => {
+  const hide = () => {
     closed = true
     clearTimeout(retry)
     ws?.close()
-  })
-  window.addEventListener('pageshow', (e) => {
+  }
+  const show = (e) => {
     if (e.persisted) location.reload()
-  })
+  }
+  window.addEventListener('pagehide', hide)
+  window.addEventListener('pageshow', show)
   open()
   const send = (type, body) => {
     if (ws.readyState === 1) ws.send(JSON.stringify({ type, body }))
@@ -28,6 +30,11 @@ export function connect(receive, offline) {
     closed = true
     clearTimeout(retry)
     ws.close(1000)
+  }
+  send.close = () => {
+    window.removeEventListener('pagehide', hide)
+    window.removeEventListener('pageshow', show)
+    hide()
   }
   send.resume = () => {
     if (!closed) return

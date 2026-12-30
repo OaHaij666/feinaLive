@@ -2,18 +2,30 @@ import asyncio
 import logging
 from collections import deque
 from contextlib import contextmanager
-from dataclasses import asdict
+from dataclasses import dataclass
 from statistics import median
 from time import monotonic
+
+
+@dataclass(frozen=True, slots=True)
+class Frame:
+    revision: int
+    module: str | None
+    scale: float
+    data: bytes | dict | None
 
 
 class Stage:
     """Single renderer per program. Slow viewers can only hold one pending frame."""
 
-    def __init__(self, settings, performance, factories):
+    def __init__(self, settings, performance, drivers):
         self.settings = settings
         self.performance = performance
-        self.factories = factories
+        self.drivers = drivers
+        self.selected = None
+        self.active_driver = None
+        self.failed = set()
+        self.revision = 0
         self.clients = set()
         self.renderer = None
         self.driver = ""
@@ -31,12 +43,15 @@ class Stage:
         # Cancelling the asyncio waiter cannot stop a native inference already in progress.
         self.native = asyncio.create_task(asyncio.to_thread(fn, *args))
         try:
-            return await asyncio.shield(self.native)
-        finally:
-            if self.native.done():
-                if not self.native.cancelled():
-                    self.native.exception()
-                self.native = None
+            result = await asyncio.shield(self.native)
+        except asyncio.CancelledError:
+            # close() owns the in-flight task and any renderer it returns.
+            raise
+        except Exception:
+            self.native = None
+            raise
+        self.native = None
+        return result
 
     async def close(self):
         self.closed = True
@@ -44,7 +59,7 @@ class Stage:
             if queue.full():
                 queue.get_nowait()
             queue.put_nowait(None)
-        self.renderer = self.packet = None
+        self.packet = None
         if self.native is not None:
             # A late native result is discarded. Never start another renderer on top of it.
             self.native.add_done_callback(
@@ -53,7 +68,18 @@ class Stage:
             _, pending = await asyncio.wait([self.native], timeout=30)
             if pending:
                 raise RuntimeError("渲染器仍在运行")
-            self.native = None
+            task, self.native = self.native, None
+            if not task.cancelled() and not task.exception() and self.renderer is None:
+                candidate = task.result()
+                if hasattr(candidate, "close"):
+                    self.renderer = candidate
+        async with asyncio.timeout(30):
+            await self._retire()
+
+    async def _retire(self):
+        renderer, self.renderer = self.renderer, None
+        if close := getattr(renderer, "close", None):
+            await self._render_thread(close)
 
     @contextmanager
     def subscribe(self):
@@ -61,8 +87,8 @@ class Stage:
             raise RuntimeError("渲染器已关闭")
         q = asyncio.Queue(maxsize=1)
         self.clients.add(q)
-        if self.packet and self.driver == self.settings().driver:
-            q.put_nowait((self.settings().scale, self.packet))
+        if self.packet and self.selected is self.drivers.resolve(self.settings().driver):
+            q.put_nowait(self.packet)
         try:
             yield q
         finally:
@@ -80,6 +106,8 @@ class Stage:
             device=None,
             error="数字人服务未启用",
             available=[],
+            drivers={},
+            configured="",
         )
 
     def status(self):
@@ -92,65 +120,74 @@ class Stage:
             driver=self.driver,
             device=getattr(self.renderer, "device", None),
             error=self.error,
-            available=["puppet", *self.factories],
+            available=list(self.drivers.entries),
+            drivers={key: value.label for key, value in self.drivers.entries.items()},
+            configured=self.settings().driver,
         )
+
+    def _publish(self, frame):
+        self.packet = frame
+        for client in self.clients:
+            if client.full():
+                self.skipped += 1
+                client.get_nowait()
+            client.put_nowait(frame)
+
+    async def _change(self, look, driver):
+        self.revision += 1
+        self.driver = ""
+        self.active_driver = None
+        self.last = None
+        self.samples.clear()
+        self._publish(Frame(self.revision, None, look.scale, None))
+        await self._retire()
+        if driver:
+            self.renderer = await self._render_thread(driver.create)
+            if self.renderer is None:
+                raise RuntimeError("渲染驱动未返回实例")
+            self.driver = driver.id
+            self.active_driver = driver
 
     async def run(self):
         while True:
-            # Allow the event loop to dispatch receipts between renders. Count inference
-            # time against the frame budget instead of adding a fixed post-frame delay.
             interval = 1 / self.settings().fps if self.clients else 0.05
             await asyncio.sleep(
                 max(0, interval - (monotonic() - self.used)) if self.clients else interval
             )
             if not self.clients:
-                if monotonic() - self.used > 10:
-                    self.renderer = None
-                    self.driver = ""
-                    self.samples.clear()
-                    self.last = None
+                if self.selected and monotonic() - self.used > 10:
+                    self.selected = None
+                    self.failed.clear()
+                    await self._change(self.settings(), None)
                     self.packet = None
                 continue
             self.used = monotonic()
             look = self.settings()
-            if self.driver != look.driver:
-                self.driver = look.driver
-                self.renderer = None
-                self.last = None
+            selected = self.drivers.resolve(look.driver)
+            if self.selected is not selected:
+                self.selected = selected
+                self.failed.clear()
                 self.error = ""
-                self.samples.clear()
-                self.packet = None
-                if self.driver != "puppet":
-                    try:
-                        self.renderer = await self._render_thread(self.factories[self.driver])
-                    except Exception as exc:
-                        logging.getLogger(__name__).warning(
-                            "renderer_fallback %s", type(exc).__name__
-                        )
-                        self.error = "推理不可用，已切换至轻量形象。请检查模型与依赖。"
-            if self.settings().driver != look.driver or not self.clients:
-                continue
-            pose = self.performance.sample(look)
-            if self.last == (pose, look.scale):
-                continue
-            self.last = (pose, look.scale)
-            if self.renderer:
-                try:
-                    start = monotonic()
-                    rendered = await self._render_thread(self.renderer.render, pose)
-                    if self.settings().driver != look.driver:
-                        self.last = None
-                        continue
-                    self.packet = rendered
-                    self.samples.append((monotonic() - start) * 1000)
-                except Exception:
-                    self.renderer = None
-                    self.error = "推理中断，已切换至轻量形象。"
-            if not self.renderer:
-                self.packet = {"pose": asdict(pose)}
-            self.sent += 1
-            for client in self.clients:
-                if client.full():
-                    self.skipped += 1
-                    client.get_nowait()
-                client.put_nowait((look.scale, self.packet))
+            driver = self.drivers.resolve(look.driver, exclude=self.failed)
+            try:
+                if self.active_driver is not driver:
+                    await self._change(look, driver)
+                if not driver or not self.renderer or not self.clients:
+                    continue
+                pose = self.performance.sample(look)
+                if self.last == (pose, look.scale):
+                    continue
+                start = monotonic()
+                rendered = await self._render_thread(self.renderer.render, pose)
+                if self.drivers.resolve(self.settings().driver, exclude=self.failed) is not driver:
+                    continue
+                self.last = (pose, look.scale)
+                self.samples.append((monotonic() - start) * 1000)
+                self.sent += 1
+                self._publish(Frame(self.revision, driver.module, look.scale, rendered))
+            except Exception as exc:
+                logging.getLogger(__name__).warning("renderer_failed %s", type(exc).__name__)
+                self.error = "渲染驱动不可用，请检查模型、依赖与素材。"
+                if driver is not None:
+                    self.failed.add(driver)
+                await self._change(look, None)

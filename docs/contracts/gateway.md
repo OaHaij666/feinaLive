@@ -103,6 +103,8 @@
 
 三个端口均使用 `/stream`。工作台与叠加层以 `type` 和 `body` 传递 `init`、`session`、`event`、`layout`、`tracks`、`playback`、`line` 和 `mirror`。`line` 携带字幕 `text`，空字符串清屏。多智能体字幕另带 `id` 和 `epoch`。主叠加层展示完最后一段后用 `caption` 回传这两个字段，过期或非主窗口回执无效。实际播放字幕优先。等待队列 `queue` 限管理端查看，文字截取前 64 字。
 
-只有主叠加层处理 `play`、`pause`、`resume`、`stop`、`invoke` 并提交 `progress`、`tools`、`result`、`mirror`。播放回执含 `id`、`sequence`、`phase`、`position`、`level` 和可选 `duration`。注册组件工具时一次提交完整列表，最多 128 个。数字人连接只读，轻量版收姿态 JSON，THA3 收缩放百分比首字节和透明 PNG。
+只有主叠加层处理 `play`、`pause`、`resume`、`stop`、`invoke` 并提交 `progress`、`tools`、`result`、`mirror`。播放回执含 `id`、`sequence`、`phase`、`position`、`level` 和可选 `duration`。注册组件工具时一次提交完整列表，最多 128 个。数字人连接只读。`mount` 消息指定驱动模块，驱动在 `web/shared/avatar/` 下导出 `mount(canvas)`，返回 `frame(packet)` 和 `close()`。JSON 帧通过 `frame` 消息携带缩放和驱动数据，二进制帧携带缩放百分比首字节和驱动数据。切换驱动或重连时重新挂载。服务端插件通过 `Drivers.register` 同时提供浏览器模块和将 `Pose` 解释为帧的工厂。
+
+本机窗口采集通过工作台的 `/capture/desktop` WebSocket 发送 JPEG 帧，每个源只接受一个发布者。工作台与直播页各通过自身端口的 `/game/desktop` 读取最新画面和断线状态。组件用 `source` 选择画面源，空值保留留白。
 
 [布局模型](../../src/feina/studio/schema.py) 用 `kind` 与 `instance` 标识组件，副本名为 `kind_编号`。`items: null` 表示默认布局，空列表隐藏全部。命名场景上限 24，组件实例编号 1 至 64。新增组件时在 [widgets.js](../../web/shared/widgets.js) 定义预设和绘制，需要本地行为时在 [components.js](../../web/overlay/components.js) 注册工厂。工具注册可选，组件不要读取管理端 API。

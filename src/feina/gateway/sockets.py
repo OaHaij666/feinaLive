@@ -4,10 +4,11 @@ from typing import Literal
 from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import Field
 
-from feina.avatar.stage import Stage
+from feina.avatar.output import PortraitOutput
 from feina.config import Record
 from feina.playout import Playback
 from feina.studio.screens import Screens
+from feina.studio.video import GameVideo
 
 
 class Progress(Record):
@@ -32,16 +33,22 @@ async def duplex(ws, queue, receive, frames=False):
             receive(packet)
 
     async def output_loop():
+        mounted = None
         while True:
             value = await queue.get()
             if value is None:
                 return 1013
-            if frames:
-                scale, packet = value
-                if isinstance(packet, bytes):
-                    await ws.send_bytes(bytes([round(scale * 100)]) + packet)
-                else:
-                    await ws.send_json({**packet, "scale": scale})
+            if isinstance(value, bytes):
+                await ws.send_bytes(value)
+            elif frames:
+                mount = (value.revision, value.module)
+                if mounted != mount:
+                    mounted = mount
+                    await ws.send_json(dict(type="mount", module=value.module))
+                if isinstance(value.data, bytes):
+                    await ws.send_bytes(bytes([round(value.scale * 100)]) + value.data)
+                elif value.data is not None:
+                    await ws.send_json(dict(type="frame", scale=value.scale, data=value.data))
             else:
                 await ws.send_json(value)
 
@@ -70,14 +77,61 @@ async def duplex(ws, queue, receive, frames=False):
 
 
 def install(app, studio, role):
+    if role in ("control", "overlay"):
+
+        @app.websocket("/game/{source}")
+        async def video(ws: WebSocket, source: str):
+            provider = studio.optional(GameVideo)
+            feed = provider.streams.get(source) if provider else None
+            await ws.accept()
+            if feed is None:
+                return await ws.close(1013)
+            with feed.subscribe() as viewer:
+                await duplex(ws, viewer, lambda _: None)
+
+    if role == "control":
+
+        @app.websocket("/capture/{source}")
+        async def capture(ws: WebSocket, source: str):
+            provider = studio.optional(GameVideo)
+            feed = provider.streams.get(source) if provider else None
+            await ws.accept()
+            if feed is None:
+                return await ws.close(1013)
+
+            async def receive():
+                with feed.publish() as send:
+                    while True:
+                        async with asyncio.timeout(5):
+                            data = await ws.receive_bytes()
+                        send(data)
+
+            tasks = [
+                asyncio.create_task(receive()),
+                asyncio.create_task(ws.app.state.closing.wait()),
+            ]
+            try:
+                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    task.result()
+                await ws.close(1012)
+            except WebSocketDisconnect:
+                pass
+            except (TimeoutError, ValueError, KeyError):
+                await ws.close(1008)
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+
     @app.websocket("/stream")
     async def stream(ws: WebSocket):
         await ws.accept()
         if role == "portrait":
-            stage = studio.optional(Stage)
-            if stage is None:
+            output = studio.optional(PortraitOutput)
+            if output is None:
                 return await ws.close(1013)
-            with stage.subscribe() as q:
+            with output.subscribe() as q:
                 await duplex(ws, q, lambda _: None, frames=True)
             return
         screens = studio.optional(Screens)

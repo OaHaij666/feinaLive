@@ -6,6 +6,7 @@ from feina.kernel import Plugin
 from feina.plugins.activities import ActivityPlugin
 from feina.plugins.agent import DefaultLoopPlugin, HarnessPlugin
 from feina.plugins.agent_text import TextModelPlugin
+from feina.plugins.avatar import PerformancePlugin, PortraitOutputPlugin, PuppetDriver, THADriver
 from feina.plugins.base import Configuration, CredentialsPlugin, schemas_for
 from feina.plugins.cognition import ActionPlugin, AttentionPlugin, PerceptionPlugin, ReflexPlugin
 from feina.plugins.memory import MemoryPlugin
@@ -13,17 +14,12 @@ from feina.plugins.models import TextPlugin, VoicePlugin
 from feina.plugins.production import (
     AvatarPlugin,
     BroadcastPlugin,
-    GameVideoPlugin,
     LibraryPlugin,
     LipSync,
     LivePlugin,
-    PerformancePlugin,
     PlayoutPlugin,
-    PortraitOutputPlugin,
-    PuppetDriver,
     RehearsalLive,
     ScreensPlugin,
-    THADriver,
 )
 from feina.plugins.scene import (
     ExpressionPlugin,
@@ -47,6 +43,7 @@ from feina.plugins.streamer import (
     WorldNotesPlugin,
 )
 from feina.plugins.tools import AvatarTools, ComponentPlugin, MCPPlugin, SystemTools, ToolsPlugin
+from feina.plugins.video import GameVideoPlugin
 from feina.studio.runtime import Studio
 
 
@@ -171,6 +168,10 @@ FEATURES = (
         LibraryPlugin, "本地曲库", "直播互动", "向直播组件提供本地曲目。停用后仍保留素材文件。"
     ),
     Feature(
+        GameVideoPlugin, "游戏画面源", "直播互动", "将本机采集的实时画面提供给工作台和直播页。"
+    ),
+    Feature(PerformancePlugin, "数字人表演输入", "数字人", "汇合表情、动作与语音口型。"),
+    Feature(
         ToolsPlugin,
         "工具目录",
         "工具",
@@ -196,10 +197,6 @@ FEATURES = (
         "模拟房间、哔哩哔哩和抖音中继",
         (("rehearsal", "仅本地模拟房间", RehearsalLive),),
     ),
-    Feature(
-        GameVideoPlugin, "游戏画面源", "直播互动", "将本机采集的实时画面提供给工作台和直播页。"
-    ),
-    Feature(PerformancePlugin, "数字人表演输入", "数字人", "汇合表情、动作与语音口型。"),
     Feature(AvatarPlugin, "数字人渲染", "数字人", "向独立画面输出表情和姿态。停用后语音仍可播放。"),
     Feature(PuppetDriver, "轻量立绘驱动", "数字人", "在浏览器中把表演姿态绘制为立绘。"),
     Feature(THADriver, "THA3 渲染驱动", "数字人", "使用本地模型计算画面。"),

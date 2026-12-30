@@ -138,13 +138,14 @@ export function crewDesk(command) {
     names,
     hints,
     pending(busy, s) {
-      const available = !!s.team && s.streamer?.providers.task.includes(
-        s.options.task_provider,
-      )
+      const available =
+        !!s.team && s.streamer?.providers.task.includes(s.options.task_provider)
       $('delegateTask').disabled = busy || !available
       $('delegateStatus').textContent = busy
         ? '活动操作处理中，稍后可提交委托'
-        : available ? '' : '当前任务执行器不可用'
+        : available
+          ? ''
+          : '当前任务执行器不可用'
     },
     options(isTeam, model, s) {
       $('teamSetup').hidden = $('teamLimits').hidden = !isTeam

@@ -178,7 +178,9 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
       document.querySelector('#caption').textContent.includes('飞船'),
     )
     await api('control', { action: 'volume', volume: 0.6 })
-    await a.waitForFunction(() => document.getElementById('volume').value === '0.6')
+    await a.waitForFunction(
+      () => document.getElementById('volume').value === '0.6',
+    )
     assert.match(await l.locator('#caption').textContent(), /飞船/)
     await api('control', { action: 'volume', volume: 0.85 })
     await a.click('[data-role=game] [data-op=pause]')
@@ -466,13 +468,22 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
     await a.locator('#toolRules summary').click()
     await a.fill('#parallel', '4')
     const originalRules = (await api('state')).execution.rules
-    await api('settings/tools', {
-      ...originalRules,
-      overrides: { ...originalRules.overrides, 'system.time': { access: 'manual' } },
-    }, 'PUT')
-    await a.waitForFunction(() =>
-      !Array.from(document.querySelector('#proposalTool').options)
-        .some((option) => option.value === 'system.time'),
+    await api(
+      'settings/tools',
+      {
+        ...originalRules,
+        overrides: {
+          ...originalRules.overrides,
+          'system.time': { access: 'manual' },
+        },
+      },
+      'PUT',
+    )
+    await a.waitForFunction(
+      () =>
+        !Array.from(document.querySelector('#proposalTool').options).some(
+          (option) => option.value === 'system.time',
+        ),
     )
     assert.equal(await a.inputValue('#args'), '{"mood":"happy"}')
     assert.equal(await a.inputValue('#parallel'), '4')

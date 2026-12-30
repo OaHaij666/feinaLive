@@ -18,14 +18,18 @@ export function toolPolicy(refresh) {
     failed: '失败',
     cancelled: '取消',
   }
-  const current = () => ({ ...rule($('tool').value), limit: settings?.limit ?? 8 })
+  const current = () => ({
+    ...rule($('tool').value),
+    limit: settings?.limit ?? 8,
+  })
   const values = () => ({
     access: $('access').value,
     parallel: +$('parallel').value,
     seconds: +$('seconds').value,
     limit: +$('globalLimit').value,
   })
-  const equal = (a, b) => !!a && fields.every((k) => a[k] === b[k]) && a.limit === b.limit
+  const equal = (a, b) =>
+    !!a && fields.every((k) => a[k] === b[k]) && a.limit === b.limit
   function select() {
     baseline = current()
     for (const k of fields) $(k).value = baseline[k]
@@ -34,13 +38,16 @@ export function toolPolicy(refresh) {
   function controls() {
     const conflict = available && !equal(baseline, current())
     $('policyChange').hidden = !conflict
-    $('policyChange').textContent = '此工具的已保存策略或全局上限已变化。请复制草稿，再载入当前策略。'
+    $('policyChange').textContent =
+      '此工具的已保存策略或全局上限已变化。请复制草稿，再载入当前策略。'
     $('reloadPolicy').hidden = !conflict
     $('applyPolicy').disabled = !available || conflict
-    $('call').disabled = !callable || conflict || current().access === 'disabled'
+    $('call').disabled =
+      !callable || conflict || current().access === 'disabled'
   }
   $('tool').addEventListener('change', () => {
-    available = !!$('tool').value && !$('tool').selectedOptions[0]?.dataset.removed
+    available =
+      !!$('tool').value && !$('tool').selectedOptions[0]?.dataset.removed
     select()
     controls()
   })
@@ -75,7 +82,8 @@ export function toolPolicy(refresh) {
     available = tools.some((t) => t.name === key)
     const dirty = baseline && !equal(baseline, values())
     settings = rules
-    if (!baseline || (available && !dirty && !equal(baseline, current()))) select()
+    if (!baseline || (available && !dirty && !equal(baseline, current())))
+      select()
     controls()
     const next = JSON.stringify([rules, tools.map((t) => t.name)])
     if (next !== signature) {
@@ -86,7 +94,8 @@ export function toolPolicy(refresh) {
         new Option('不提供工具', ''),
         ...allowed.map((t) => new Option(t.name, t.name)),
       )
-      if (allowed.some((t) => t.name === proposal)) $('proposalTool').value = proposal
+      if (allowed.some((t) => t.name === proposal))
+        $('proposalTool').value = proposal
     }
     $('running').textContent =
       `执行中 ${Object.values(active).reduce((a, b) => a + b, 0)} · 最近 ${recent.length} 次`

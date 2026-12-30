@@ -10,10 +10,17 @@ const post = (...args) => send(...args),
   audio = player(post),
   plugins = components(post, stage.mirror)
 let captionTimer,
-  playing = false
-function line(text, id, epoch) {
+  playing = false,
+  captionVersion = 0
+function clearCaption() {
+  captionVersion++
   clearTimeout(captionTimer)
+  $('caption').textContent = ''
+}
+function line(text, id, epoch) {
   if (playing) return
+  clearCaption()
+  const version = captionVersion
   const chars = Array.from(text)
   function next() {
     const part = chars.splice(0, 35).join('')
@@ -22,7 +29,7 @@ function line(text, id, epoch) {
       if (!chars.length && id && owner) {
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
-            if (owner && !playing && $('caption').textContent === part)
+            if (owner && !playing && version === captionVersion)
               post('caption', { id, epoch })
           }),
         )
@@ -33,9 +40,10 @@ function line(text, id, epoch) {
   next()
 }
 function playback(body) {
-  playing = body.phase === 'playing'
-  clearTimeout(captionTimer)
   audio.command('playback', body)
+  if (body.volume_only) return
+  playing = body.phase === 'playing'
+  clearCaption()
   $('caption').textContent = body.phase === 'playing' ? body.text : ''
   plugins.focus(body.phase === 'playing')
 }
@@ -47,10 +55,9 @@ function load(value) {
 function reset() {
   owner = false
   playing = false
-  clearTimeout(captionTimer)
+  clearCaption()
   audio.clear()
   plugins.reset()
-  $('caption').textContent = ''
   stage.update({ history: [], counts: {} })
 }
 const send = connect(({ type, body }) => {

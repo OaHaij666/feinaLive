@@ -638,6 +638,7 @@
                 />
                 <button id="delegateTask">委托</button>
               </form>
+              <small id="delegateStatus" role="status"></small>
               <div id="jobs" class="teamList"></div>
               <details class="options">
                 <summary>播出与约定</summary>
@@ -692,6 +693,10 @@
               <h2><i data-icon="box"></i>工具调用</h2>
               <select id="tool" aria-label="工具"></select>
               <p id="toolDesc"></p>
+              <p id="toolChange" role="status" hidden></p>
+              <button id="reloadArgs" class="flat" hidden>
+                载入新参数模板
+              </button>
               <details id="toolRules" class="options">
                 <summary>权限与执行限制</summary>
                 <div class="stack">
@@ -724,6 +729,10 @@
                         id="globalLimit"
                     /></label>
                   </div>
+                  <p id="policyChange" role="status" hidden></p>
+                  <button id="reloadPolicy" class="flat" hidden>
+                    载入已保存策略
+                  </button>
                   <button id="applyPolicy">保存策略</button>
                 </div>
               </details>

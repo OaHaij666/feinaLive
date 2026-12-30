@@ -136,13 +136,26 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
         .getElementById('goalText')
         .textContent.includes('收齐碎片再回港'),
     )
+    let continuePause
+    const holdPause = new Promise((resolve) => (continuePause = resolve))
+    const pauseUrl = '**/api/activities/control'
+    await a.route(pauseUrl, async (route) => {
+      await holdPause
+      await route.continue()
+    })
+    await a.click('[data-role=focus] [data-op=pause]')
+    await a.locator('#delegateStatus').getByText('活动操作处理中').waitFor()
     await a.fill('#taskGoal', '核对本场目标')
+    assert(await a.isDisabled('#delegateTask'))
+    assert.equal(await a.inputValue('#taskGoal'), '核对本场目标')
+    continuePause()
+    await a.waitForSelector('[data-role=focus][data-state=paused]')
+    await a.unroute(pauseUrl)
     await a.click('#delegateTask')
     await a.waitForFunction(
       () => document.querySelectorAll('#jobs .crewRow').length === 2,
     )
-    await a.click('[data-role=focus] [data-op=pause]')
-    await a.waitForSelector('[data-role=focus][data-state=paused]')
+    assert.equal(await a.inputValue('#taskGoal'), '')
     await a.screenshot({ path: 'var/crew.png', fullPage: true })
     await a.setViewportSize({ width: 375, height: 812 })
     await a.screenshot({ path: 'var/crew-mobile.png', fullPage: true })
@@ -164,6 +177,12 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
     await l.waitForFunction(() =>
       document.querySelector('#caption').textContent.includes('飞船'),
     )
+    await api('control', { action: 'volume', volume: 0.6 })
+    await a.waitForFunction(
+      () => document.getElementById('volume').value === '0.6',
+    )
+    assert.match(await l.locator('#caption').textContent(), /飞船/)
+    await api('control', { action: 'volume', volume: 0.85 })
     await a.click('[data-role=game] [data-op=pause]')
     await a.waitForSelector('[data-role=game][data-state=paused]')
     await a.fill('#activityMessage', '看看战报')
@@ -444,6 +463,37 @@ const url = (i) => `http://127.0.0.1:${base + i}/`
         (await (await fetch('/api/state')).json()).avatar.viewers === 2,
     )
     await a.click('[data-page=tools]')
+    await a.selectOption('#tool', 'avatar.perform')
+    await a.fill('#args', '{"mood":"happy"}')
+    await a.locator('#toolRules summary').click()
+    await a.fill('#parallel', '4')
+    const originalRules = (await api('state')).execution.rules
+    await api(
+      'settings/tools',
+      {
+        ...originalRules,
+        overrides: {
+          ...originalRules.overrides,
+          'system.time': { access: 'manual' },
+        },
+      },
+      'PUT',
+    )
+    await a.waitForFunction(
+      () =>
+        !Array.from(document.querySelector('#proposalTool').options).some(
+          (option) => option.value === 'system.time',
+        ),
+    )
+    assert.equal(await a.inputValue('#args'), '{"mood":"happy"}')
+    assert.equal(await a.inputValue('#parallel'), '4')
+    await api('settings/tools', { ...originalRules, limit: 9 }, 'PUT')
+    await a.locator('#policyChange').waitFor()
+    assert(await a.isDisabled('#applyPolicy'))
+    assert.equal(await a.inputValue('#parallel'), '4')
+    await api('settings/tools', originalRules, 'PUT')
+    await a.locator('#policyChange').waitFor({ state: 'hidden' })
+    await a.locator('#toolRules summary').click()
     const clip = await fetch(url(0) + 'api/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

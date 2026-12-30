@@ -122,15 +122,31 @@ export function crewDesk(command) {
     $('records').append(...page.memories.map(memory))
     $('moreRecords').hidden = !page.more_records
   })
+  let submission
   $('delegateForm').onsubmit = action(async () => {
-    const text = $('taskGoal').value.trim()
+    const input = $('taskGoal'),
+      text = input.value.trim(),
+      run = scene.run
     if (!text) return
-    await send('delegate', { text, key: crypto.randomUUID() })
-    $('taskGoal').value = ''
+    if (submission?.text !== text || submission.run !== run)
+      submission = { text, run, key: crypto.randomUUID() }
+    await send('delegate', { text, key: submission.key })
+    submission = null
+    if (input.value.trim() === text) input.value = ''
   })
   return {
     names,
     hints,
+    pending(busy, s) {
+      const available =
+        !!s.team && s.streamer?.providers.task.includes(s.options.task_provider)
+      $('delegateTask').disabled = busy || !available
+      $('delegateStatus').textContent = busy
+        ? '活动操作处理中，稍后可提交委托'
+        : available
+          ? ''
+          : '当前任务执行器不可用'
+    },
     options(isTeam, model, s) {
       $('teamSetup').hidden = $('teamLimits').hidden = !isTeam
       $('taskToolGroup').hidden = $('teamModels').hidden = !isTeam || !model
@@ -215,9 +231,6 @@ export function crewDesk(command) {
           : ''
       $('usageStats').textContent =
         `已请求 ${Object.values(t.usage.requests).reduce((a, b) => a + b, 0)} / ${s.options.max_requests} 次　待处理 ${t.waiting} 条`
-      $('delegateTask').disabled = !s.streamer?.providers.task.includes(
-        s.options.task_provider,
-      )
       $('jobs').replaceChildren(...t.tasks.map(job))
       $('promises').replaceChildren(
         ...t.commitments.map((c) =>

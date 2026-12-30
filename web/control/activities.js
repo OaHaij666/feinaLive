@@ -63,6 +63,7 @@ export function activityDesk() {
     const model = $('activityMode').value === 'model',
       game = $('activityGame').checked
     crew.options(team(), model, scene)
+    crew.pending(pending, scene)
     $('activityModeHint').textContent =
       team() && !model
         ? '离线模拟星图。向交流角色发送「绕去补给站」即可体验改道与后台计算。'
@@ -124,7 +125,7 @@ export function activityDesk() {
     scopes()
   }
   async function command(path, data) {
-    if (pending) return
+    if (pending) throw Error('上一项活动操作尚未完成，请稍后重试')
     pending = true
     revision++
     options()

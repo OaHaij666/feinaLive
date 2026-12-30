@@ -249,9 +249,11 @@ $('stop').onclick = action(async () => {
   $('sample').pause()
   return api('control', { action: 'stop' })
 })
+let argsSchema
+const selectedTool = () => tools.find((t) => t.name === $('tool').value)
 function args() {
-  const t = tools.find((t) => t.name === $('tool').value)
-  $('toolDesc').textContent = t?.description || ''
+  const t = selectedTool()
+  argsSchema = JSON.stringify(t?.schema)
   $('args').value = JSON.stringify(
     Object.fromEntries(
       Object.entries(t?.schema.properties || {}).map(([key, value]) => [
@@ -265,7 +267,22 @@ function args() {
     2,
   )
 }
-$('tool').onchange = args
+function updateTool() {
+  const t = selectedTool()
+  const removed = $('tool').value && !t
+  const changed = t && JSON.stringify(t.schema) !== argsSchema
+  $('toolDesc').textContent = t?.description || ''
+  $('toolChange').hidden = !removed && !changed
+  $('toolChange').textContent = removed
+    ? '当前工具已移除。参数草稿仍可复制，请选择其他工具。'
+    : '参数结构已变化。请保留所需草稿，再载入新模板。'
+  $('reloadArgs').hidden = !changed
+  showPolicy.allowCall(!!t && !changed)
+}
+$('tool').onchange = $('reloadArgs').onclick = () => {
+  args()
+  updateTool()
+}
 $('call').onclick = action(async () => {
   const { result } = await api(
     'invoke/' + encodeURIComponent($('tool').value),
@@ -334,11 +351,16 @@ async function refresh() {
     const key = $('tool').value
     tools = s.tools
     fill($('tool'), Object.fromEntries(tools.map((t) => [t.name, t.name])))
-    if (tools.some((t) => t.name === key)) $('tool').value = key
-    args()
+    if (key && !tools.some((t) => t.name === key)) {
+      const removed = new Option(key + '（已移除）', key)
+      removed.dataset.removed = 'true'
+      $('tool').add(removed, 0)
+    }
+    if (key) $('tool').value = key
+    else args()
   }
   showPolicy(s.execution, tools)
-  if (!tools.length) $('call').disabled = true
+  updateTool()
 }
 let screensOnline = true
 function status(value) {

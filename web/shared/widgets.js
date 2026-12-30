@@ -25,7 +25,16 @@ export function instanceKey(w) {
 }
 export function item(kind) {
   const [x, y] = positions[kind]
-  return { instance: 1, opacity: 1, label: '', kind, x, y, scale: 1, source: '' }
+  return {
+    instance: 1,
+    opacity: 1,
+    label: '',
+    kind,
+    x,
+    y,
+    scale: 1,
+    source: '',
+  }
 }
 export const widgetIcons = {
   avatar: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM8 10h.1m7.9 0h.1m-7 4q3 4 6 0',

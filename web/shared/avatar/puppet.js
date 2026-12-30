@@ -40,6 +40,8 @@ export function mount(view) {
       view.style.transform = `scale(${scale})`
       view.dataset.driver = 'puppet'
     },
-    close() { closed = true },
+    close() {
+      closed = true
+    },
   }
 }

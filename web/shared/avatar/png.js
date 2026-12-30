@@ -3,8 +3,11 @@ export function mount(view) {
   let closed = false
   return {
     async frame(packet) {
-      const scale = new Uint8Array(await packet.slice(0, 1).arrayBuffer())[0] / 100
-      const image = await createImageBitmap(packet.slice(1, packet.size, 'image/png'))
+      const scale =
+        new Uint8Array(await packet.slice(0, 1).arrayBuffer())[0] / 100
+      const image = await createImageBitmap(
+        packet.slice(1, packet.size, 'image/png'),
+      )
       try {
         if (closed) return
         view.style.transform = `scale(${scale})`
@@ -15,6 +18,8 @@ export function mount(view) {
         image.close()
       }
     },
-    close() { closed = true },
+    close() {
+      closed = true
+    },
   }
 }

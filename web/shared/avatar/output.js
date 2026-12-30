@@ -26,17 +26,19 @@ export function mountOutput(container, load = (name) => import(`./${name}`)) {
     reset()
     if (!name || !/^[a-z][a-z0-9_-]{0,63}\.js$/.test(name)) return
     const output = (active = {})
-    load(name).then(({ mount }) => {
-      if (active !== output) return
-      const view = document.createElement('canvas')
-      view.width = view.height = 512
-      view.setAttribute('aria-label', '飞娜透明画面')
-      container.append(view)
-      output.driver = mount(view)
-      return draw(output)
-    }).catch(() => {
-      if (active === output) reset()
-    })
+    load(name)
+      .then(({ mount }) => {
+        if (active !== output) return
+        const view = document.createElement('canvas')
+        view.width = view.height = 512
+        view.setAttribute('aria-label', '飞娜透明画面')
+        container.append(view)
+        output.driver = mount(view)
+        return draw(output)
+      })
+      .catch(() => {
+        if (active === output) reset()
+      })
   }
   const stream = connect((packet) => {
     if (packet.type === 'mount') configure(packet.module)
@@ -46,7 +48,10 @@ export function mountOutput(container, load = (name) => import(`./${name}`)) {
     }
   }, reset)
   return {
-    pause() { stream.pause(); reset() },
+    pause() {
+      stream.pause()
+      reset()
+    },
     resume: stream.resume,
   }
 }

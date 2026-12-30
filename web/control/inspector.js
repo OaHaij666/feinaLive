@@ -3,7 +3,8 @@ import { instanceKey, names, resolveLayout } from '/shared/widgets.js'
 import { action, notice, replaceIfCurrent } from './common.js'
 
 export function inspector(stage, edited) {
-  let layouts = {}, sources = {}
+  let layouts = {},
+    sources = {}
   const items = () => stage.snapshot().items
   const current = () =>
     items().find((w) => instanceKey(w) === $('instance').value)
@@ -21,9 +22,12 @@ export function inspector(stage, edited) {
     $('gameSourceSetting').hidden = w.kind !== 'frame'
     if (w.kind === 'frame') {
       const options = { ...sources }
-      if (w.source && !Object.hasOwn(options, w.source)) options[w.source] = `${w.source}（离线）`
-      $('gameSource').replaceChildren(new Option('保留留白', ''),
-        ...Object.entries(options).map(([key, text]) => new Option(text, key)))
+      if (w.source && !Object.hasOwn(options, w.source))
+        options[w.source] = `${w.source}（离线）`
+      $('gameSource').replaceChildren(
+        new Option('保留留白', ''),
+        ...Object.entries(options).map(([key, text]) => new Option(text, key)),
+      )
       $('gameSource').value = w.source || ''
       $('captureWindow').hidden = !Object.hasOwn(sources, 'desktop')
     }
@@ -133,9 +137,14 @@ export function inspector(stage, edited) {
     delete next[name]
     await saveScenes(next)
   })
-  return { refresh, select, scenes, sources(value) {
-    if (JSON.stringify(value) === JSON.stringify(sources)) return
-    sources = value
-    if (stage.snapshot()) select($('instance').value)
-  } }
+  return {
+    refresh,
+    select,
+    scenes,
+    sources(value) {
+      if (JSON.stringify(value) === JSON.stringify(sources)) return
+      sources = value
+      if (stage.snapshot()) select($('instance').value)
+    },
+  }
 }

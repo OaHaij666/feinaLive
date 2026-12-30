@@ -436,8 +436,11 @@
   }
 }
 
-.board:not(.scenic) .editor .frame:has(.gamePicture)::before { display: none; }
-.widget .gamePicture, .widget .avatarPicture {
+.board:not(.scenic) .editor .frame:has(.gamePicture)::before {
+  display: none;
+}
+.widget .gamePicture,
+.widget .avatarPicture {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -454,6 +457,14 @@
   color: #194677;
   text-shadow: 0 0 3px white;
 }
-.widget.frame:has(.gamePicture) > :is(i, .pin, .bow) { z-index: 1; }
-.widget.avatar { width: 25cqw; aspect-ratio: 1; background: transparent; }
-.editor .widget.avatar { outline: 1px dashed #6e9dd1; }
+.widget.frame:has(.gamePicture) > :is(i, .pin, .bow) {
+  z-index: 1;
+}
+.widget.avatar {
+  width: 25cqw;
+  aspect-ratio: 1;
+  background: transparent;
+}
+.editor .widget.avatar {
+  outline: 1px dashed #6e9dd1;
+}

@@ -6,7 +6,11 @@ export function gamePicture(node, source) {
   image.alt = ''
   image.hidden = true
   node.append(image, status)
-  let url, pending, drawing = false, closed = false, generation = 0
+  let url,
+    pending,
+    drawing = false,
+    closed = false,
+    generation = 0
   function reset(message) {
     generation++
     pending = null
@@ -46,12 +50,17 @@ export function gamePicture(node, source) {
       drawing = false
     }
   }
-  const stream = connect((packet) => {
-    if (packet instanceof Blob) {
-      pending = packet
-      draw()
-    } else reset(packet.status === 'waiting' ? '等待游戏画面' : '游戏画面已断开')
-  }, () => reset('游戏画面已断开'), `/game/${encodeURIComponent(source)}`)
+  const stream = connect(
+    (packet) => {
+      if (packet instanceof Blob) {
+        pending = packet
+        draw()
+      } else
+        reset(packet.status === 'waiting' ? '等待游戏画面' : '游戏画面已断开')
+    },
+    () => reset('游戏画面已断开'),
+    `/game/${encodeURIComponent(source)}`,
+  )
   return {
     close() {
       closed = true
